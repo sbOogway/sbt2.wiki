@@ -5,9 +5,9 @@
 ## Steps
 
 1. **Resolve the segment.** The segment becomes `[start − warm-up, end]` (see below).
-2. **Check data coverage.** Every instrument must have every declared data type over that window. If not, the run fails *before* starting, with a clear message.
+2. **Check data coverage.** Every instrument must have every declared data type on every trading day of the asset class's calendar in that window. If not, the run fails *before* starting, with a clear message.
 3. **Memory pre-flight.** Estimate peak memory from catalog row counts, refuse the run if it's over budget, and choose the streaming chunk size.
-4. **Build the nautilus config.** Nautilus's high-level `BacktestNode`: venue profile + funding module, catalog data configs for the declared data only, and the adapter wrapping the strategy.
+4. **Build the nautilus config.** Nautilus's high-level `BacktestNode`: venue profile + the asset class's carry module, catalog data configs for the declared data only, and the adapter wrapping the strategy.
 5. **Run in an isolated process** with a hard memory cap (a cgroup `MemoryMax`) and data streamed in chunks.
 6. **Collect raw output** (equity snapshots, fills, positions, optionally orders) and write it to disk. No metrics are computed here.
 

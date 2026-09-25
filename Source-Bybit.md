@@ -37,7 +37,9 @@ Raw files go under `data/raw/bybit/linear/{SYM}/` with Bybit's own names.
 
 ## Deferred and open
 
+Asset-class items (funding, liquidation) are on [[Crypto perpetuals]].
+
+
 - **RPI trades:** Retail Price Improvement trades are marked in the dump. Currently absent on perps, but present on spot.
 - **Depth-10 snapshots:** sampled top-of-book data for cheaper strategies. Add when a strategy needs it.
 - Does nautilus's Bybit instrument provider work without API keys?
-- How does nautilus's liquidation compare with Bybit's rules?

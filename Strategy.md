@@ -28,7 +28,7 @@ Strategies **may import nautilus data types**: `OrderBook`, `Bar`, the indicator
 
 | Part | Job |
 |---|---|
-| Inputs | The strategy **declares** the data it needs (bars, L2, trades, funding). The engine loads only that. |
+| Inputs | The strategy **declares** the data it needs (bars, L2, trades, carry data). The engine loads only that. |
 | Clock | **When** to decide: every event, a fixed grid (e.g. 500 ms or bar close), or a calendar schedule. Explicit, not buried in `on_bar`. |
 | Signal | The strategy's own logic: data → a view per instrument. Uses nautilus indicators. |
 | Sizing | View → target positions (equal weight, vol scaling, risk per trade, caps). Reusable. |

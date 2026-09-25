@@ -13,8 +13,8 @@ A source can provide any of:
 | Trades | trade-driven strategies, bars |
 | L2 order book | book strategies, realistic fills |
 | Instrument specs | real tick size, precision, margin |
-| Funding rates | the funding module (perps) |
-| Mark price | funding and margin |
+| Carry data (e.g. funding rates) | the asset class's carry module |
+| Reference prices (e.g. mark price) | carry and margin |
 
 ## Behaviour
 

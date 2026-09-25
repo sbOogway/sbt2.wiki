@@ -7,8 +7,12 @@
 - [[Quality]]
 - [[Lessons from v1]]
 
-**Data sources**
+**Plug-ins**
 - [[Data sources]]
+- [[Asset classes]]
+
+**First use case**
+- [[Crypto perpetuals]]
 - [[Source Bybit]]
 
 **Modules**

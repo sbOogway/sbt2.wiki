@@ -4,15 +4,21 @@
 
 | Module | Responsibility |
 |---|---|
-| [[Download]] | Network in, raw files out. Source adapters fetch trades, L2, instrument specs, funding rates and mark prices. No parsing. See [[Data sources]]. |
+| [[Download]] | Network in, raw files out. Source adapters fetch trades, L2, instrument specs and any carry or reference data. No parsing. See [[Data sources]]. |
 | [[Ingest]] | Raw files in, nautilus catalog out. No network. |
 | [[Spec]] | Reads, validates and expands run spec files into concrete run specs. |
 | [[Strategy]] | Plain-Python strategy core, plus the one nautilus adapter that hosts it. |
-| [[Venue]] | Simulated-exchange profiles over nautilus's models, plus the custom funding module. |
+| [[Venue]] | Simulated-exchange profiles over nautilus's models, plus the asset class's carry module. |
 | [[Engine]] | Turns a run spec into a RunOutput: resolves segments, pre-flight checks, isolated parallel execution. |
 | [[Analysis]] | Metrics, benchmarks, tearsheets, and the results store. |
 | [[Research]] | Notebook helpers. The optimizer and walk-forward will live here later. |
 | [[CLI]] | Thin command layer over everything above. |
+
+## Plug-ins
+
+The core never names a specific exchange or asset class. Two plug-in points carry everything specific:
+- **[[Data sources]]**: how to fetch and parse one source's raw data.
+- **[[Asset classes]]**: instrument type, calendar, annualization, carry module, margin defaults, default benchmark.
 
 ## Data flow
 
@@ -24,7 +30,7 @@
                                                      │  streamed in chunks
  spec file ──► spec ──► run specs                    ▼
                            └──────────────────►  engine ◄── strategy (plain Python + adapter)
-                                                   │    ◄── venue profile (+ funding)
+                                                   │    ◄── venue profile (+ carry module)
                                                    ▼
                                                RunOutput ──► analysis ──► data/results
                                                                   └──► tearsheets / comparisons

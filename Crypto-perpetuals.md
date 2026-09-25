@@ -1,0 +1,38 @@
+# Crypto perpetuals
+
+The first [[asset class|Asset classes]]. First data source: [[Source Bybit]] (linear perps, L2 and trades).
+
+## Definition
+
+| Concern | Choice |
+|---|---|
+| Instrument | `CryptoPerpetual`, from the exchange's real spec |
+| Calendar | 24/7, no sessions |
+| Annualization | 365 days |
+| Account | margin account in the settlement currency (USDT for linear perps), netting (one-way mode), leverage |
+| Liquidation | venue config `liquidation_enabled`, `liquidation_trigger_ratio`, `liquidation_cancel_open_orders` |
+| Carry | the funding module (below) |
+| Reference prices | mark price |
+| Default benchmark | buy-and-hold of one instrument held as **spot**, paying only the entry fee |
+
+## Funding module
+
+Nautilus 1.231 delivers `FundingRateUpdate` data to strategies, but **nothing charges or credits the account**. Without this module, every backtest that holds a position acts as if funding were zero.
+
+The funding module is the [[Venue]]'s carry module for perps. At each funding time it charges or credits `position size × mark price × funding rate` to the account and records the payment in the carry ledger. The funding interval comes from each instrument's spec. It's usually 8h, but some instruments, e.g. XAUT, use 4h.
+
+Funding rates and mark prices are downloaded by the source and ingested into the catalog like any other data.
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Funding module as a `SimulationModule` | Nautilus's fees, fills, latency, margin and liquidation cover everything else. Funding is the only gap. |
+| Funding uses mark price | That's what perp exchanges charge on. |
+| 365-day annualization | Crypto trades every day. v1 used 252. |
+| Benchmark held as spot, entry fee only | A perp benchmark would pay funding and blur the comparison. |
+
+## Open items
+
+- Delisted symbols aren't served by the first source, so cross-sectional runs carry a **survivorship warning**.
+- How does nautilus's liquidation compare with the exchange's rules?
