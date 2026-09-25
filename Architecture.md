@@ -79,6 +79,8 @@ Config that defines backtests (splits, venue profiles) is versioned in the repo.
 
 ## Key concepts
 
+Full list of terms: [[Glossary]].
+
 - **Run spec**: one backtest as written: strategy, parameters, instruments, split and segment, venue profile, capital, seed. A spec *file* may contain lists and expands into many run specs.
 - **Resolved run spec**: the run spec with every name replaced by its contents: split dates, venue profile values, parameters with defaults filled in, warm-up. **This is what gets hashed**, so the same hash always means the same backtest.
 - **RunOutput**: the raw facts a run produced: equity series, fills, positions, carry ledger and status, plus provenance.

@@ -1,0 +1,111 @@
+# Glossary
+
+Terms used across this wiki, grouped by topic.
+
+## Validation and out-of-sample
+
+| Term | Meaning |
+|---|---|
+| **Split** | A named set of fixed calendar dates that divides history into segments, e.g. `main_v1`. Global, and frozen once it has runs. See [[Runner]]. |
+| **Segment** | One part of a split: **train** (develop and tune), **validation** (check what you tuned), **test** (final, untouched check). Each is run separately with fresh capital. |
+| **In-sample / out-of-sample (IS / OOS)** | In-sample is data you developed or tuned on (train). Out-of-sample is data you didn't (validation, test). Only out-of-sample results say anything about the future. |
+| **Embargo** | A gap of unused time between train and validation. Nothing is traded or measured in it, so validation doesn't start on days that are nearly copies of train's last days (same regime, same volatility, positions still open). In sbt2 it's a minimum gap the runner checks. |
+| **Lockbox** | The test segment. Blocked by default; opening it needs `--unlock-test` and a clean working tree, and every access is logged. It protects you from tuning on the data meant to judge you. |
+| **Access log** | An append-only record of every validation or test access (runs and loader reads, failed ones included). Deleting a run never deletes its entries. See [[Results]]. |
+| **Warm-up** | Data streamed before a segment starts so indicators have history. Orders are blocked during warm-up and nothing in it is measured. Declared by the strategy from its parameters. |
+| **Leakage / look-ahead** | Any way information from the future, or from data you shouldn't see, reaches a decision. It makes results look better than they can be. |
+| **Walk-forward** | Repeating train → validation over rolling windows through history instead of one fixed split. [[Deferred]]. |
+| **Survivorship bias** | Testing only on instruments that still exist today, silently skipping the ones that died or were delisted. It inflates cross-sectional results. |
+| **Point-in-time universe** | The set of instruments that actually existed at each moment in history. Removes survivorship bias. [[Deferred]]. |
+
+## Runs and results
+
+| Term | Meaning |
+|---|---|
+| **Run spec** | One backtest as written: strategy, parameters, instruments, split and segment, venue profile, capital, seed. See [[Spec]]. |
+| **Spec file** | A TOML file of run specs. Lists inside it expand into one run spec per combination (a **batch**). |
+| **Resolved run spec** | A run spec with every name replaced by its contents: split dates, venue profile values, parameter defaults, warm-up. |
+| **Spec hash** | Hash of the resolved run spec. Same hash = same backtest. |
+| **run_id** | A UUIDv7 (a unique id that sorts by creation time), new for every execution. Re-running a spec gives the same spec hash and a new run_id. |
+| **RunOutput** | The raw facts a run produced: equity, fills, positions, carry ledger, status, provenance. No metrics. |
+| **Provenance** | What's needed to reproduce a run: spec hash, framework and strategy git SHAs with dirty flags, data fingerprint, seed, universe. |
+| **Dirty tree** | A git working tree with uncommitted changes, so the SHA doesn't describe the code that actually ran. |
+| **Data fingerprint** | A hash of the manifest entries a run read. Identifies exactly which data was used. |
+| **Golden run** | A fixed spec whose results are stored; tests check it keeps producing the same numbers. See [[Quality]]. |
+
+## Data
+
+| Term | Meaning |
+|---|---|
+| **Data source / source adapter** | A plug-in that knows how to fetch and parse one provider's raw data. See [[Data sources]]. |
+| **Catalog** | nautilus's `ParquetDataCatalog`: nautilus data types stored as parquet files. Written only by [[Ingest]]. |
+| **Manifest** | Ingest's record per (instrument, data type, day): raw checksum, row count, ingest version, instrument-spec snapshot. See [[Data]]. |
+| **Instrument spec** | An exchange's definition of an instrument: tick size, precision, lot size, margin, fees. Kept as dated **snapshots**. |
+| **Tick size / price precision** | The smallest price step, and the number of decimals prices are written with. |
+| **L1 / L2 / L3** | Order-book depth. L1 is best bid/ask only; **L2** is every price level with its total size; L3 is every individual order. |
+| **Snapshot / delta** | A snapshot is the full book at one moment; a delta is one change to a level after that. |
+| **`F_SNAPSHOT` / `F_LAST`** | nautilus flags on book deltas: part of a snapshot, and last delta of a batch (the book is consistent after it). |
+| **`ts_event` / `ts_init`** | nautilus timestamps: when the event happened at the exchange, and when it was received/published. |
+| **Streaming / chunks** | Reading the catalog piece by piece during a run instead of loading it all into memory. |
+| **Bar** | Open/high/low/close/volume over a fixed interval, built from trades at ingest. |
+| **RPI trades** | Bybit's Retail Price Improvement trades, marked in its dumps. [[Deferred]]. |
+
+## Strategy
+
+| Term | Meaning |
+|---|---|
+| **Intent** | What a strategy wants, not how to get it: `TargetPosition`, `TargetQuotes` or `Flatten`. See [[Strategy]]. |
+| **TargetPosition** | "Hold this size", with an execution style (market, or limit at a price) and optional stop-loss / take-profit. |
+| **TargetQuotes** | "Keep these bids and asks in the book", used for market making. |
+| **Flatten** | "Close everything." |
+| **Adapter** | The one nautilus `Strategy` subclass. It feeds state to the plain-Python strategy and turns intents into orders. |
+| **Reconciliation (cancel-replace)** | What the adapter does when a target changes while orders are still working: cancel what no longer fits, place what's missing. |
+| **Decoupling level A** | Strategies may import nautilus data types and indicators, but never the engine, clock or order API. |
+| **Market making** | Earning the spread by keeping buy and sell quotes in the book. |
+| **Market-neutral** | A strategy whose returns don't depend on the market's overall direction, e.g. long one asset and short another. |
+| **Cross-sectional** | A strategy that compares many instruments at once, e.g. buy the strongest, sell the weakest. |
+
+## Venue and costs
+
+| Term | Meaning |
+|---|---|
+| **Venue / venue profile** | The simulated exchange, and a named set of its settings (fees, fills, latency, margin, account). See [[Venue]]. |
+| **Maker / taker** | Maker orders rest in the book and add liquidity; taker orders fill immediately against it. Usually charged different fees. |
+| **Slippage** | The difference between the price you expected and the price you got. Comes from the fill model, never folded into fees. |
+| **Fill model** | nautilus's rule for when and at what price simulated orders fill. |
+| **Latency model** | Simulated delay between sending an order and the venue receiving it. |
+| **Netting (one-way mode)** | One position per instrument; a buy reduces a short. The opposite is hedging mode. |
+| **Settlement currency** | The currency the account and PnL are kept in (e.g. USDT). |
+| **Margin / leverage / liquidation** | Collateral held against a position; position size relative to it; forced closing when collateral runs out. |
+| **Carry** | Costs or income from holding a position rather than trading: funding on perps, rollover on FX, borrow fees and dividends on equities. |
+| **Carry module** | An asset class's nautilus `SimulationModule` that charges carry to the account and records it in the **carry ledger**. |
+| **Perpetual (perp)** | A futures contract with no expiry, kept close to the spot price by funding. |
+| **Funding** | Periodic payment between longs and shorts on a perp, `position size × mark price × funding rate`. |
+| **Mark price** | The exchange's fair-value price, used for funding, margin and liquidation instead of the last trade. |
+| **Spot** | Owning the asset itself, with no leverage or funding. |
+
+## Metrics and analysis
+
+| Term | Meaning |
+|---|---|
+| **Mark-to-market equity** | Balance plus unrealized PnL of open positions, valued at current prices. |
+| **Equity sampler** | The Actor that records mark-to-market equity at a fixed interval (1h by default). |
+| **Annualization** | Scaling returns and volatility to a yearly figure. The number of periods per year comes from the asset class's calendar (365 days for 24/7 markets). |
+| **Sharpe / Sortino / Calmar** | Return per unit of volatility; per unit of downside volatility only; per unit of max drawdown. |
+| **Max drawdown** | The largest fall from a peak in equity before a new peak. |
+| **Profit factor / expectancy** | Gross profit ÷ gross loss; average PnL per trade. |
+| **Turnover** | How much is traded relative to capital. |
+| **Benchmark** | What a strategy is compared against: buy-and-hold, equal-weight basket, external series, or none. |
+| **Tearsheet** | A one-page report of a run's performance, QuantStats-style. |
+
+## nautilus and infrastructure
+
+| Term | Meaning |
+|---|---|
+| **nautilus_trader** | The event-driven trading engine sbt2 is built on. Pinned to 1.231.0. |
+| **`BacktestNode`** | nautilus's high-level, config-driven backtest runner, which streams data from the catalog. |
+| **Actor** | A nautilus component that receives events but doesn't trade. |
+| **`SimulationModule`** | nautilus's hook for adding custom behaviour to a simulated venue. |
+| **Asset class** | A plug-in defining instrument type, calendar, annualization, carry module, margin defaults and default benchmark. See [[Asset classes]]. |
+| **Pre-flight** | The runner's checks before a run starts: data coverage and memory budget. |
+| **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. Used so an out-of-memory run dies alone. |

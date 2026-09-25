@@ -2,6 +2,7 @@
 
 **Design**
 - [[Architecture]]
+- [[Glossary]]
 - [[Decisions]]
 - [[Deferred]]
 - [[Quality]]

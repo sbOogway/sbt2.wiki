@@ -21,6 +21,7 @@ The first use case is crypto perpetuals, documented on its own pages ([[Crypto p
 - Plug-ins: [[Data sources]] · [[Asset classes]]
 - Modules: [[Download]] · [[Ingest]] · [[Data]] · [[Spec]] · [[Strategy]] · [[Venue]] · [[Engine]] · [[Runner]] · [[Results]] · [[Analysis]] · [[Research]] · [[CLI]]
 - [[Quality]]: testing and CI
+- [[Glossary]]: terms used in this wiki
 - [[Decisions]]: what we chose and why
 - [[Deferred]]: parked for later
 - [[Lessons from v1]]
