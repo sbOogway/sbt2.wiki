@@ -16,6 +16,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | `data` module is the only catalog reader | Engine, runner, research and the CLI stopped reading the catalog each in their own way. |
 | Dated instrument-spec snapshots, pinned by ingest | Re-downloading a spec must not silently change old runs. |
 | Carry data in the catalog, read from the nautilus cache | Streams with the run and stays inside its window, like all other data. |
+| Per-source known-gaps list, versioned | A day missing at the source shouldn't block every run over it, but gaps are accepted deliberately and recorded, never silently. |
 
 ## Backtesting
 
@@ -45,6 +46,16 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | run_id is a UUIDv7, plus spec hash, framework and strategy git SHAs (with dirty flags) and data fingerprint | Unique, time-sortable ids; strategies live outside the framework repo, so one SHA isn't enough. |
 | Seed in the run spec with a fixed default | Random fill models stay reproducible. |
 | One strategy per run | Keeps things simple. Multi-strategy accounts are deferred. |
+| `core` leaf module for shared types | Modules exchange RunSpec, RunOutput and intents without depending on each other; the dependency graph stays one-way. |
+| Venue profile names the venue and asset class; resolve maps symbols to `InstrumentId` | One place decides the asset class; mismatched instruments fail at resolve. |
+| Runner imports strategies for metadata only | Parameter validation and warm-up need it; strategy code only runs in the child process. |
+| Engine writes through an output sink; runner commits staging on success | Streaming output without the engine knowing about storage, and failed runs never leave partial results. |
+| Fresh process per run, never a reused worker | The cgroup memory cap applies per process, and no nautilus global state leaks between runs. |
+| Splits frozen by access-log entries, not by stored runs | Runs can be deleted; the log can't. |
+| A new split's test window may not overlap already-seen data | Otherwise a new split could reuse seen data as its "untouched" test. |
+| Strategy pipeline: strategy → sizing → risk guards → reconciler → adapter | Only the thin adapter touches nautilus; all trading logic is pure and unit-testable. Avoids v1's god object. |
+| Result identity = spec hash + framework SHA + strategy SHA + data fingerprint | The spec hash says what was asked; the rest says what actually ran. |
+| Equity valued at the asset class's valuation price | Mark-to-market needs one defined price; for perps that's the mark price. |
 
 ## Analysis
 
@@ -53,13 +64,15 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Mark-to-market equity from a separate sampler Actor, 1h by default, configurable | Realized-PnL-only metrics hide drawdowns; L2 strategies need a finer grid. |
 | Annualization from the asset class's calendar | v1 hard-coded 252 days for a 24/7 market. |
 | QuantStats-style tearsheets, on demand | The preferred report format; avoids piles of HTML from batches. |
+| Pure `metrics` module shared by runner and analysis | Headline metrics in the index without the runner depending on analysis. |
+| Benchmark is strategy metadata, not in the run spec | It doesn't change the backtest, so it mustn't change the hash. |
 | Optional, per-strategy benchmarks | A single forced benchmark misleads for market-neutral strategies. |
-| `results` module owns RunOutput, the store and the access log | Runner writes, analysis reads; no cycle. |
+| `results` module owns the store and the access log; the RunOutput schema lives in `core` | Runner writes, analysis reads; engine returns RunOutput without depending on results. |
 | `ResultStore` interface; parquet + DuckDB by default | The backend can be swapped later; DuckDB queries the parquet directly. |
 | Parent process writes the index | DuckDB allows a single writer. |
 | Failed runs not stored; any run deletable | Keeps the store simple. |
 | Append-only access log, includes failed attempts, survives deletion | Deleting runs must not erase out-of-sample history. |
-| Notebook loaders refuse test dates unless unlocked, and log access | The lockbox covers research too. |
+| Notebook loaders refuse any split's test dates unless unlocked, and log access | The lockbox covers research too, even when no split is given. |
 | Asset classes run separately, one settlement currency per account | Avoids FX conversion and mixed trading calendars. |
 
 ## Project

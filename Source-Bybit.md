@@ -18,6 +18,8 @@ CCXT cannot provide historical L2 or trades. It only wraps Bybit's live APIs, wh
 
 Raw files go under `data/raw/bybit/linear/{SYM}/` with Bybit's own names.
 
+Days Bybit doesn't serve (download reports them as missing) can be added to the source's known-gaps list; see [[Data sources]].
+
 ## Parsing quirks
 
 - Instruments are `CryptoPerpetual`. Price precision comes from `priceScale`, not `tickSize`.

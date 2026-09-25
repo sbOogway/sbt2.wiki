@@ -6,7 +6,7 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
-| **Split** | A named set of fixed calendar dates that divides history into segments, e.g. `main_v1`. Global, and frozen once it has runs. See [[Runner]]. |
+| **Split** | A named set of fixed calendar dates that divides history into segments, e.g. `main_v1`. Global, and frozen once it has access-log entries. A new split's test window must not overlap data already seen. See [[Runner]]. |
 | **Segment** | One part of a split: **train** (develop and tune), **validation** (check what you tuned), **test** (final, untouched check). Each is run separately with fresh capital. |
 | **In-sample / out-of-sample (IS / OOS)** | In-sample is data you developed or tuned on (train). Out-of-sample is data you didn't (validation, test). Only out-of-sample results say anything about the future. |
 | **Embargo** | A gap of unused time between train and validation. Nothing is traded or measured in it, so validation doesn't start on days that are nearly copies of train's last days (same regime, same volatility, positions still open). In sbt2 it's a minimum gap the runner checks. |
@@ -24,8 +24,10 @@ Terms used across this wiki, grouped by topic.
 |---|---|
 | **Run spec** | One backtest as written: strategy, parameters, instruments, split and segment, venue profile, capital, seed. See [[Spec]]. |
 | **Spec file** | A TOML file of run specs. Lists inside it expand into one run spec per combination (a **batch**). |
-| **Resolved run spec** | A run spec with every name replaced by its contents: split dates, venue profile values, parameter defaults, warm-up. |
-| **Spec hash** | Hash of the resolved run spec. Same hash = same backtest. |
+| **Resolved run spec** | A run spec with every name replaced by its contents: instrument ids, asset class, split dates, venue profile values, parameter defaults, warm-up. |
+| **Spec hash** | Hash of the resolved run spec. Same hash = same backtest request. |
+| **Result identity** | `(spec hash, framework SHA, strategy SHA, data fingerprint)`. Two runs are the same result only if all four match. |
+| **Output sink** | Where the engine writes its output during a run. The runner gives it a staging folder and commits it only on success. |
 | **run_id** | A UUIDv7 (a unique id that sorts by creation time), new for every execution. Re-running a spec gives the same spec hash and a new run_id. |
 | **RunOutput** | The raw facts a run produced: equity, fills, positions, carry ledger, status, provenance. No metrics. |
 | **Provenance** | What's needed to reproduce a run: spec hash, framework and strategy git SHAs with dirty flags, data fingerprint, seed, universe. |
@@ -48,6 +50,7 @@ Terms used across this wiki, grouped by topic.
 | **`ts_event` / `ts_init`** | nautilus timestamps: when the event happened at the exchange, and when it was received/published. |
 | **Streaming / chunks** | Reading the catalog piece by piece during a run instead of loading it all into memory. |
 | **Bar** | Open/high/low/close/volume over a fixed interval, built from trades at ingest. |
+| **Known gaps** | Per-source list of days confirmed missing at the source. The coverage check allows them and records them in provenance. See [[Data sources]]. |
 | **RPI trades** | Bybit's Retail Price Improvement trades, marked in its dumps. [[Deferred]]. |
 
 ## Strategy
@@ -58,8 +61,9 @@ Terms used across this wiki, grouped by topic.
 | **TargetPosition** | "Hold this size", with an execution style (market, or limit at a price) and optional stop-loss / take-profit. |
 | **TargetQuotes** | "Keep these bids and asks in the book", used for market making. |
 | **Flatten** | "Close everything." |
-| **Adapter** | The one nautilus `Strategy` subclass. It feeds state to the plain-Python strategy and turns intents into orders. |
-| **Reconciliation (cancel-replace)** | What the adapter does when a target changes while orders are still working: cancel what no longer fits, place what's missing. |
+| **Adapter** | The one nautilus `Strategy` subclass. It builds state, runs the plain-Python pipeline and turns order actions into orders. No trading logic. |
+| **Reconciler (cancel-replace)** | A pure function from targets, real position and working orders to order actions: cancel what no longer fits, place what's missing. |
+| **Risk guard** | A reusable, per-run filter over a strategy's targets: veto, cap or flatten. |
 | **Decoupling level A** | Strategies may import nautilus data types and indicators, but never the engine, clock or order API. |
 | **Market making** | Earning the spread by keeping buy and sell quotes in the book. |
 | **Market-neutral** | A strategy whose returns don't depend on the market's overall direction, e.g. long one asset and short another. |
@@ -88,14 +92,14 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
-| **Mark-to-market equity** | Balance plus unrealized PnL of open positions, valued at current prices. |
+| **Mark-to-market equity** | Balance plus unrealized PnL of open positions, valued at the asset class's valuation price (mark price for perps). |
 | **Equity sampler** | The Actor that records mark-to-market equity at a fixed interval (1h by default). |
 | **Annualization** | Scaling returns and volatility to a yearly figure. The number of periods per year comes from the asset class's calendar (365 days for 24/7 markets). |
 | **Sharpe / Sortino / Calmar** | Return per unit of volatility; per unit of downside volatility only; per unit of max drawdown. |
 | **Max drawdown** | The largest fall from a peak in equity before a new peak. |
 | **Profit factor / expectancy** | Gross profit ÷ gross loss; average PnL per trade. |
 | **Turnover** | How much is traded relative to capital. |
-| **Benchmark** | What a strategy is compared against: buy-and-hold, equal-weight basket, external series, or none. |
+| **Benchmark** | What a strategy is compared against: buy-and-hold, equal-weight basket, external series, or none. Strategy metadata, not part of the run spec. |
 | **Tearsheet** | A one-page report of a run's performance, QuantStats-style. |
 
 ## nautilus and infrastructure
@@ -106,6 +110,6 @@ Terms used across this wiki, grouped by topic.
 | **`BacktestNode`** | nautilus's high-level, config-driven backtest runner, which streams data from the catalog. |
 | **Actor** | A nautilus component that receives events but doesn't trade. |
 | **`SimulationModule`** | nautilus's hook for adding custom behaviour to a simulated venue. |
-| **Asset class** | A plug-in defining instrument type, calendar, annualization, carry module, margin defaults and default benchmark. See [[Asset classes]]. |
+| **Asset class** | A plug-in defining instrument type, calendar, annualization, carry module, margin defaults, valuation price and buy-and-hold convention. See [[Asset classes]]. |
 | **Pre-flight** | The runner's checks before a run starts: data coverage and memory budget. |
 | **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. Used so an out-of-memory run dies alone. |

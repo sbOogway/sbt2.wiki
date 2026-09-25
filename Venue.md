@@ -4,7 +4,7 @@
 
 ## Profiles
 
-A named venue profile selects:
+A named venue profile names the **venue** (e.g. `BYBIT`) and the **asset class** of the run, and selects:
 
 | Concern | Nautilus built-in |
 |---|---|

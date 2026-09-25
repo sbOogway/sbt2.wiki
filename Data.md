@@ -16,4 +16,4 @@ Ingest writes one manifest entry per (instrument, data type, day): raw file chec
 
 Load trades, bars or book data for an instrument and date range as pandas DataFrames. Event-driven L2 backtests are slow, so ideas are cheaper to explore in pandas first.
 
-Loaders respect the lockbox: given a split, they **refuse test dates** unless called with `unlock_test=True`, and every validation or test read is written to the access log in [[Results]].
+Loaders respect the lockbox **always**, not only when given a split: since splits are global, a loader refuses any date inside **any split's test window** unless called with `unlock_test=True`. Every read that touches a validation or test window is written to the access log in [[Results]].

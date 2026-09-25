@@ -13,7 +13,8 @@ The first [[asset class|Asset classes]]. First data source: [[Source Bybit]] (li
 | Liquidation | venue config `liquidation_enabled`, `liquidation_trigger_ratio`, `liquidation_cancel_open_orders` |
 | Carry | the funding module (below) |
 | Reference prices | mark price |
-| Default benchmark | buy-and-hold of one instrument held as **spot**, paying only the entry fee |
+| Valuation price | mark price, for mark-to-market equity |
+| Buy-and-hold convention | the **perp's own price series** held with no funding, paying only the entry taker fee. Behaves like spot without needing spot data. |
 
 ## Funding module
 
@@ -30,7 +31,8 @@ Funding rates and mark prices are downloaded by the source and ingested into the
 | Funding module as a `SimulationModule` | Nautilus's fees, fills, latency, margin and liquidation cover everything else. Funding is the only gap. |
 | Funding uses mark price | That's what perp exchanges charge on. |
 | 365-day annualization | Crypto trades every day. v1 used 252. |
-| Benchmark held as spot, entry fee only | A perp benchmark would pay funding and blur the comparison. |
+| Benchmark = perp price, no funding, entry fee only | A perp benchmark that pays funding blurs the comparison; spot data isn't downloaded, and the perp price tracks spot closely. |
+| Mark-to-market at mark price | The exchange values positions at mark price for margin and liquidation too. |
 
 ## Open items
 
