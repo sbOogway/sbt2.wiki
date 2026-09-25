@@ -1,6 +1,6 @@
 # Spec
 
-**What to run, and on which dates.** Spec turns a spec file into resolved, hashed run specs, and owns everything about out-of-sample discipline: splits, the lockbox rules and the access log. It never runs anything; [[Run]] does.
+**What to run, and on which dates.** Spec turns a spec file into resolved, hashed run specs, and owns the splits. It never runs anything; [[Run]] does.
 
 `spec.load(path, overrides) → list[ResolvedRunSpec]`: parse → expand → resolve → validate → hash.
 
@@ -80,30 +80,16 @@ Splits are **fixed calendar dates**, never fractions of the loaded data, and liv
 [split.main_v1]
 train      = ["2024-01-01", "2025-07-01"]
 validation = ["2025-07-08", "2026-01-01"]
-test       = ["2026-01-01", "2026-07-01"]   # lockbox
+test       = ["2026-01-01", "2026-07-01"]
 embargo    = "7d"                           # minimum gap, checked
 ```
 
 - **UTC, half-open `[start, end)`.**
 - Every bound is written out. `embargo` is a **minimum gap** between train and validation; loading fails if the dates are closer than that. In the embargo nothing is traded or measured, so validation doesn't start on data that is nearly a copy of train's last days.
 - Splits are **global**: plain dates, usable by any universe. An instrument without data in a split fails [[Run]]'s coverage check. Different needs get a different named split.
-- **A split with access-log entries is frozen.** Editing its dates fails; make a new one (`main_v2`) instead. The rule looks at the access log, not at stored runs, because runs can be deleted and the log can't.
-- **A new split's test window must be clean.** It may not overlap any date range that already appears in the access log (as validation or test, of any split), nor the train or validation window of any existing split. Otherwise a new split could quietly reuse data you've already seen as its "untouched" test.
 - **Three segments, each run separately.** Each starts flat with fresh capital. Metrics cover only the segment's own dates.
 - Warm-up may read data from before the segment (e.g. validation's warm-up reads the end of train). That's not leakage: nothing is traded, fitted or measured on it.
 
-## Test lockbox
-
-- A run on the **test** segment is **blocked** unless `--unlock-test` is passed.
-- Test runs also require a **clean working tree** (framework and strategy code).
-- Every validation or test attempt, **including failed ones**, goes into the access log.
-
-## Out-of-sample access log
-
-- An **append-only** file (`data/access_log`): one row for every attempt on validation or test, from runs and from notebook loaders, including failed attempts.
-- It's kept apart from the results store, so it doesn't depend on the store's backend, **deleting a run never deletes its entries**, and a notebook and a running batch can append at the same time.
-- Spec reads it to **freeze splits** and to reject new splits whose test window overlaps data already seen.
-
 ## Errors
 
-Typed errors: unknown parameter, unknown split or venue profile, embargo too short, frozen split edited, unclean split, lockbox, dirty tree.
+Typed errors: unknown parameter, unknown split or venue profile, embargo too short.

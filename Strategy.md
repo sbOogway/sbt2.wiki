@@ -59,4 +59,4 @@ What [[Spec]] reads from a strategy **without running it**: parameter schema and
 - **Any number of instruments:** a single-instrument strategy is just one symbol, not a separate base class.
 - **Bounded state only.** Fixed-size buffers or nautilus indicators, never lists that grow for the whole run.
 - **One strategy per run.** Multi-strategy accounts are [[Deferred]].
-- Strategies live **outside** the framework package. Port only strategies that have proven themselves.
+- Strategies live **in this repo**, in their own `strategies/` package next to the framework package. They're decoupled: strategies import only the strategy API and nautilus data types, and the framework never imports a specific strategy except through the import path in a run spec. Port only strategies that have proven themselves.

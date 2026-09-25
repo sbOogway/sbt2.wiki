@@ -6,12 +6,10 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
-| **Split** | A named set of fixed calendar dates that divides history into segments, e.g. `main_v1`. Global, and frozen once it has access-log entries. A new split's test window must not overlap data already seen. See [[Spec]]. |
+| **Split** | A named set of fixed calendar dates that divides history into segments, e.g. `main_v1`. Global. See [[Spec]]. |
 | **Segment** | One part of a split: **train** (develop and tune), **validation** (check what you tuned), **test** (final, untouched check). Each is run separately with fresh capital. |
 | **In-sample / out-of-sample (IS / OOS)** | In-sample is data you developed or tuned on (train). Out-of-sample is data you didn't (validation, test). Only out-of-sample results say anything about the future. |
 | **Embargo** | A gap of unused time between train and validation. Nothing is traded or measured in it, so validation doesn't start on days that are nearly copies of train's last days (same regime, same volatility, positions still open). In sbt2 it's a minimum gap that [[Spec]] checks. |
-| **Lockbox** | The test segment. Blocked by default; opening it needs `--unlock-test` and a clean working tree, and every access is logged. It protects you from tuning on the data meant to judge you. |
-| **Access log** | An append-only record of every validation or test access (runs and loader reads, failed ones included). Deleting a run never deletes its entries. See [[Spec]]. |
 | **Warm-up** | Data streamed before a segment starts so indicators have history. Orders are blocked during warm-up and nothing in it is measured. Declared by the strategy from its parameters. |
 | **Leakage / look-ahead** | Any way information from the future, or from data you shouldn't see, reaches a decision. It makes results look better than they can be. |
 | **Walk-forward** | Repeating train → validation over rolling windows through history instead of one fixed split. [[Deferred]]. |
@@ -26,11 +24,11 @@ Terms used across this wiki, grouped by topic.
 | **Spec file** | A TOML file of run specs. Lists inside it expand into one run spec per combination (a **batch**). |
 | **Resolved run spec** | A run spec with every name replaced by its contents: instrument ids, asset class, split dates, venue profile values, parameter defaults, warm-up. |
 | **Spec hash** | Hash of the resolved run spec. Same hash = same backtest request. |
-| **Result identity** | `(spec hash, framework SHA, strategy SHA, data fingerprint)`. Two runs are the same result only if all four match. |
+| **Result identity** | `(spec hash, git SHA, data fingerprint)`. Two runs are the same result only if all three match. |
 | **Output sink** | The interface `run.execute` writes its output to during a run. The results store hands one out per run, writing to staging, and commits it only on success. See [[Results]]. |
 | **run_id** | A UUIDv7 (a unique id that sorts by creation time), new for every execution. Re-running a spec gives the same spec hash and a new run_id. |
 | **RunOutput** | The raw facts a run produced: equity, fills, positions, carry ledger, status, provenance. No metrics. |
-| **Provenance** | What's needed to reproduce a run: spec hash, framework and strategy git SHAs with dirty flags, data fingerprint, seed, universe. |
+| **Provenance** | What's needed to reproduce a run: spec hash, git SHA with a dirty flag, data fingerprint, seed, universe. |
 | **Dirty tree** | A git working tree with uncommitted changes, so the SHA doesn't describe the code that actually ran. |
 | **Data fingerprint** | A hash of the manifest entries a run read. Identifies exactly which data was used. |
 | **Golden run** | A fixed spec whose results are stored; tests check it keeps producing the same numbers. See [[Quality]]. |

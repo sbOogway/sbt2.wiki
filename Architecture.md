@@ -9,7 +9,7 @@ Diagrams of everything on this page: [[C4 model]].
 | Module | Owns | Inside |
 |---|---|---|
 | [[Data]] | raw files, the catalog, the manifest | `download` (network → raw), `ingest` (raw → catalog, the only catalog writer), `catalog` (coverage, row counts, fingerprints, notebook loaders) |
-| [[Spec]] | what to run and on which dates | parse and expand spec files, **resolve and hash**, splits, the lockbox rules, the out-of-sample access log, venue profiles |
+| [[Spec]] | what to run and on which dates | parse and expand spec files, **resolve and hash**, splits, venue profiles |
 | [[Strategy]] | trading logic | plain-Python strategy, sizing, risk guards, reconciler, the one thin nautilus adapter |
 | [[Run]] | executing backtests | pre-flight checks, `execute` (one backtest in-process: the engine), `batch` (fresh processes, commit) |
 | [[Results]] | stored runs | `RunOutput` and the output sink, the `ResultStore` interface and backend, metrics, reports and benchmarks |
@@ -30,7 +30,7 @@ Each plug-in point defines its interface in its own package (`sources/base.py`, 
 ```
  data sources ──► data: download ──► data/raw ──► ingest ──► data/catalog + manifest
                                                                    │
- spec file ──► spec: parse · expand · resolve · hash · lockbox     │
+ spec file ──► spec: parse · expand · resolve · hash              │
                           │                                        │
                           ▼                                        ▼
                   run: pre-flight (coverage, memory) ◄──── data: catalog reads
@@ -51,8 +51,9 @@ Dependencies point one way only:
 
 ```
 sources/*, assets/*, strategy ─► nautilus only
+strategies/*  ─► strategy (the strategy API), nautilus data types
 spec    ─► strategy (metadata only), assets
-data    ─► sources, assets, spec          (loaders respect test windows)
+data    ─► sources, assets
 results ─► spec, data, assets             (resolved spec type, benchmark prices, annualization)
 run     ─► spec, data, strategy, results, assets
 cli     ─► everything
@@ -64,6 +65,7 @@ cli     ─► everything
 - `ingest` is the only writer to the catalog. Everyone else reads through `data`.
 - `run.execute` knows nothing about processes, the CLI or where the sink writes.
 - Strategy code never imports the engine or the order API.
+- Concrete strategies live in this repo, in `strategies/`, next to the framework package. The framework reaches them only through the import path in a run spec, never by importing one directly.
 
 ## Default on-disk layout
 
@@ -71,7 +73,6 @@ cli     ─► everything
 data/
 ├── raw/          downloads, one folder per source, the source's own file names kept
 ├── catalog/      nautilus ParquetDataCatalog + ingest manifest
-├── access_log    append-only out-of-sample access log (owned by spec)
 └── results/      default ResultStore backend
     ├── runs/.staging/{run_id}/  output being written by a running backtest
     ├── runs/{run_id}/           committed runs: equity, fills, positions, carry ledger, [orders] as parquet + the resolved run spec
@@ -86,7 +87,7 @@ Full list of terms: [[Glossary]].
 
 - **Run spec**: one backtest as written: strategy, parameters, instruments, split and segment, venue profile, capital, seed, equity interval. A spec *file* may contain lists and expands into many run specs.
 - **Resolved run spec**: the run spec with every name replaced by its contents: instrument ids, asset class, split dates, venue profile values, parameters with defaults filled in, warm-up. **This is what gets hashed**, so the same hash always means the same backtest *request*.
-- **Result identity**: `(spec hash, framework SHA, strategy SHA, data fingerprint)`. Two runs are the same result only if all four match.
+- **Result identity**: `(spec hash, git SHA, data fingerprint)`. Two runs are the same result only if all three match.
 - **RunOutput**: the raw facts a run produced: equity series, fills, positions, carry ledger and status, plus provenance.
 - **run_id**: a UUIDv7, unique per execution. Rerunning the same spec gives the same spec hash and a new run_id.
 - **Segment**: train, validation or test. See [[Spec]].

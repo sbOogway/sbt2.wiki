@@ -20,16 +20,13 @@ C4Context
 
   Person(researcher, "Researcher", "Writes strategies and spec files, runs backtests, reads reports")
 
-  System(sbt2, "sbt2", "Backtesting framework on nautilus_trader: data pipeline, out-of-sample discipline, isolated runs, stored results")
+  System(sbt2, "sbt2", "Backtesting framework on nautilus_trader, with its strategies: data pipeline, splits, isolated runs, stored results")
 
   System_Ext(source, "Data source", "e.g. Bybit public dumps and REST API: trades, L2, instrument specs, funding, mark price")
-  System_Ext(strategies, "Strategy library", "Separate repo of plain-Python strategies, referenced by import path")
   System_Ext(bench, "External benchmark", "Optional series supplied as a file")
 
   Rel(researcher, sbt2, "Runs CLI commands and notebook loaders")
-  Rel(researcher, strategies, "Writes")
   Rel(sbt2, source, "Downloads raw data", "HTTPS")
-  Rel(sbt2, strategies, "Imports and runs")
   Rel(sbt2, bench, "Reads for reports")
 
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
@@ -45,38 +42,31 @@ C4Container
 
   Person(researcher, "Researcher")
   System_Ext(source, "Data source", "e.g. Bybit")
-  System_Ext(strategies, "Strategy library", "plain Python")
 
   System_Boundary(sbt2, "sbt2") {
     Container(parent, "sbt2 CLI (parent process)", "Python", "download, ingest, spec loading, pre-flight, batch orchestration, commit, reports")
-    Container(child, "Backtest process", "Python + nautilus_trader", "One fresh process per run, under a cgroup memory cap. Runs run.execute")
+    Container(child, "Backtest process", "Python + nautilus_trader", "One fresh process per run, under a cgroup memory cap. Runs run.execute with a strategy from strategies/")
     Container(notebook, "Notebook", "Jupyter + pandas", "Research through the data loaders")
     ContainerDb(config, "Versioned config", "TOML in the repo", "Splits, venue profiles, per-source known gaps")
 
     Boundary(disk, "data/ on local disk", "never committed") {
       ContainerDb(raw, "Raw files", "data/raw", "Downloads with the source's own file names")
       ContainerDb(catalog, "Catalog + manifest", "nautilus ParquetDataCatalog", "Instruments, L2 deltas, trades, bars, carry and reference data; manifest per instrument, type, day")
-      ContainerDb(accesslog, "Access log", "append-only file", "Every validation and test access, including failures")
       ContainerDb(results, "Results store", "parquet + DuckDB index", "runs/{run_id}, runs/.staging, index")
     }
   }
 
   Rel(researcher, parent, "sbt2 commands")
   Rel(researcher, notebook, "Explores ideas")
-  Rel(researcher, strategies, "Writes")
   Rel(parent, source, "Fetches", "HTTPS")
-  Rel(parent, strategies, "Imports for metadata only")
   Rel(parent, child, "Spawns with a resolved run spec", "systemd-run")
   Rel(parent, config, "Reads")
   Rel(parent, raw, "Writes, then ingests")
   Rel(parent, catalog, "Only writer; reads manifest")
-  Rel(parent, accesslog, "Appends, reads")
   Rel(parent, results, "Commits, indexes, queries")
-  Rel(child, strategies, "Imports and runs")
   Rel(child, catalog, "Streams the run's window")
   Rel(child, results, "Writes staging via the sink")
   Rel(notebook, catalog, "Reads via loaders")
-  Rel(notebook, accesslog, "Appends")
 
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
 ```
@@ -140,7 +130,7 @@ C4Component
   Container_Boundary(parent, "sbt2 parent process") {
     Component(cli, "cli", "Python", "Thin commands. No logic")
     Boundary(mspec, "spec", "module") {
-      Component(spec, "spec", "Python", "Parse, expand, resolve, hash. Splits, lockbox, access log, venue profiles")
+      Component(spec, "spec", "Python", "Parse, expand, resolve, hash. Splits, venue profiles")
     }
     Boundary(mrun, "run", "module") {
       Component(batch, "batch", "Python", "Fresh process per run, memory caps, parallelism, commit")
@@ -157,7 +147,6 @@ C4Component
   }
 
   Boundary(disk, "data/ on local disk") {
-    ContainerDb(accesslog, "Access log", "append-only file")
     ContainerDb(results, "Results store", "parquet + DuckDB")
   }
 
@@ -165,8 +154,6 @@ C4Component
   Rel(cli, spec, "load")
   Rel(cli, batch, "run")
   Rel(cli, report, "report, runs")
-  Rel(spec, accesslog, "Appends, freezes splits")
-  Rel(batch, spec, "Lockbox checks")
   Rel(batch, preflight, "Checks each run")
   Rel(preflight, catalogread, "Manifest")
   Rel(batch, child, "Spawns")
@@ -198,7 +185,7 @@ C4Component
     Component(carry, "Carry module", "SimulationModule from assets/*", "e.g. funding: charges the balance, writes the carry ledger")
 
     Boundary(pipeline, "Strategy pipeline", "plain Python, no nautilus engine") {
-      Component(strategy, "Strategy", "plain Python", "decide(state) to intents, optional on_fill")
+      Component(strategy, "Strategy", "plain Python, from strategies/", "decide(state) to intents, optional on_fill")
       Component(sizing, "Sizing", "pure", "Intents to sized targets")
       Component(reconciler, "Reconciler", "pure", "Targets, real position, working orders to order actions")
       Component(risk, "Risk guards", "pure", "Veto, cap or flatten targets")
@@ -239,9 +226,8 @@ C4Dynamic
   Component(cli, "cli", "Python")
   Component(spec, "spec", "Python")
   Component(batch, "run.batch", "Python")
-  ContainerDb(accesslog, "Access log", "append-only file")
-  Component(preflight, "run.preflight", "Python")
   ContainerDb(catalog, "Catalog + manifest", "ParquetDataCatalog")
+  Component(preflight, "run.preflight", "Python")
   Container(child, "Backtest process", "one per run, memory cap")
   Component(store, "results.store", "ResultStore")
   ContainerDb(results, "Results store", "parquet + DuckDB")
@@ -249,8 +235,6 @@ C4Dynamic
   Rel(researcher, cli, "sbt2 run spec.toml")
   Rel(cli, spec, "Parse, expand, resolve, hash")
   Rel(cli, batch, "Resolved run specs")
-  Rel(batch, spec, "Lockbox and split checks")
-  Rel(spec, accesslog, "Append validation and test attempts")
   Rel(batch, preflight, "Check each run")
   Rel(preflight, catalog, "Manifest: coverage, row counts")
   Rel(batch, child, "Spawn, in parallel within the memory budget")
@@ -258,19 +242,22 @@ C4Dynamic
   Rel(child, results, "Write staging through the sink")
   Rel(batch, store, "Commit on success, discard on failure")
   Rel(store, results, "Move into place, headline metrics, index row")
-
+  UpdateRelStyle(preflight, catalog, $offsetX="-60", $offsetY="-40")
+  UpdateRelStyle(batch, child, $offsetX="-20", $offsetY="130")
+  UpdateRelStyle(cli, spec, $offsetX="-150", $offsetY="0")
+  UpdateRelStyle(batch, store, $offsetX="10", $offsetY="120")
   UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")
 ```
 
 ## 5. Deployment
 
-Everything runs on one Fedora workstation. See [[Quality]] for CI.
+Everything runs on one local machine. See [[Quality]] for CI.
 
 ```mermaid
 C4Deployment
   title Deployment: sbt2
 
-  Deployment_Node(ws, "Fedora workstation", "Linux") {
+  Deployment_Node(ws, "Local machine", "Linux") {
     Deployment_Node(session, "User session", "systemd --user") {
       Container(parent, "sbt2 parent process", "Python", "CLI, orchestration, commit")
       Container(notebook, "Notebook", "Jupyter")
@@ -281,7 +268,6 @@ C4Deployment
     Deployment_Node(disk, "Local disk", "data/, never committed") {
       ContainerDb(raw, "Raw files", "data/raw")
       ContainerDb(catalog, "Catalog + manifest", "data/catalog")
-      ContainerDb(accesslog, "Access log", "data/access_log")
       ContainerDb(results, "Results store", "data/results")
     }
     Deployment_Node(podman, "Rootless podman compose", "/opt/woodpecker") {
@@ -295,7 +281,7 @@ C4Deployment
   }
 
   Deployment_Node(github, "GitHub", "github.com") {
-    Container(repo, "sbOogway/sbt2", "git", "Framework code and this wiki")
+    Container(repo, "sbOogway/sbt2", "git", "Framework, strategies and this wiki")
   }
 
   Rel(parent, child, "Spawns")

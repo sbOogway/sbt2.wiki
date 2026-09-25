@@ -35,8 +35,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | The engine is a function, `run.execute`, not a module; `run.batch` orchestrates | `execute` stays testable in-process without a module boundary; pre-flight, processes and commit sit next to it in one module. |
 | Hash the resolved spec, not names | Editing a split or venue profile must change the hash. |
 | Splits: explicit UTC dates, half-open, embargo as a checked minimum gap | No off-by-one at boundaries; the embargo can't be silently broken. |
-| Splits are global and frozen once they have runs | Comparable across universes; old results and the access log stay meaningful. |
-| Test lockbox: blocked unless `--unlock-test`, clean tree required | Out-of-sample protected by construction. |
+| Splits are global | Comparable across universes. Editing a split changes the resolved-spec hash, so old results stay distinguishable. |
 | Warm-up declared by the strategy from its params | Warm-up follows the parameters; it can't be forgotten in the spec. |
 | `TargetPosition` carries execution style and stop-loss / take-profit | Real resting orders; v1 emulated stops at the bar close. |
 | Adapter reconciles by cancel-replace | One explicit rule for in-flight orders. |
@@ -50,17 +49,15 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Asset classes and data sources are plug-ins | The core stays general; the first use case (crypto perps) lives on its own pages. |
 | High-level `BacktestNode` with streaming | Config-driven, and streams natively, which is essential for L2 memory safety. |
 | One isolated process per run, parallel batches | A crash or out-of-memory kills one run, not the program. |
-| run_id is a UUIDv7, plus spec hash, framework and strategy git SHAs (with dirty flags) and data fingerprint | Unique, time-sortable ids; strategies live outside the framework repo, so one SHA isn't enough. |
+| run_id is a UUIDv7, plus spec hash, git SHA (with a dirty flag) and data fingerprint | Unique, time-sortable ids; framework and strategies share one repo, so one SHA covers all the code. |
 | Seed in the run spec with a fixed default | Random fill models stay reproducible. |
 | One strategy per run | Keeps things simple. Multi-strategy accounts are deferred. |
 | Venue profile names the venue and asset class; resolve maps symbols to `InstrumentId` | One place decides the asset class; mismatched instruments fail at resolve. |
 | Resolving lives in spec; spec imports strategies for metadata only | Parse, expand, resolve and hash were split between spec and runner. Parameter validation and warm-up need the metadata; strategy code only runs in the child process. |
 | `run.execute` writes through an output sink interface; `run.batch` commits staging on success | Streaming output without the engine knowing about storage, and failed runs never leave partial results. |
 | Fresh process per run, never a reused worker | The cgroup memory cap applies per process, and no nautilus global state leaks between runs. |
-| Splits frozen by access-log entries, not by stored runs | Runs can be deleted; the log can't. |
-| A new split's test window may not overlap already-seen data | Otherwise a new split could reuse seen data as its "untouched" test. |
 | Strategy pipeline: strategy → sizing → risk guards → reconciler → adapter | Only the thin adapter touches nautilus; all trading logic is pure and unit-testable. Avoids v1's god object. |
-| Result identity = spec hash + framework SHA + strategy SHA + data fingerprint | The spec hash says what was asked; the rest says what actually ran. |
+| Result identity = spec hash + git SHA + data fingerprint | The spec hash says what was asked; the rest says what actually ran. |
 | Equity valued at the asset class's valuation price | Mark-to-market needs one defined price; for perps that's the mark price. |
 
 ## Analysis
@@ -77,9 +74,6 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | `ResultStore` interface; parquet + DuckDB by default | The backend can be swapped later; DuckDB queries the parquet directly. |
 | Parent process writes the index | DuckDB allows a single writer. |
 | Failed runs not stored; any run deletable | Keeps the store simple. |
-| Append-only access log, includes failed attempts, survives deletion | Deleting runs must not erase out-of-sample history. |
-| Access log owned by `spec`, in its own append-only file | It sits with the splits and lockbox rules it enforces, avoids a data ↔ results cycle (loaders log reads, benchmarks read data), doesn't depend on the store's backend, and lets a notebook and a batch append at the same time. |
-| Notebook loaders refuse any split's test dates unless unlocked, and log access | The lockbox covers research too, even when no split is given. |
 | Asset classes run separately, one settlement currency per account | Avoids FX conversion and mixed trading calendars. |
 
 ## Project

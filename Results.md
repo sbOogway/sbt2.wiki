@@ -18,12 +18,12 @@ A `ResultStore` **interface**, so the backend can be swapped without touching ot
 **Default backend:**
 - `data/results/runs/{run_id}/` as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a **DuckDB** index with one row per run.
 - Running backtests write into `runs/.staging/{run_id}/`; commit moves the folder, discard deletes it.
-- The index row holds the run_id, spec hash, strategy, parameters, universe, split and segment, git SHAs, data fingerprint, and headline metrics.
+- The index row holds the run_id, spec hash, strategy, parameters, universe, split and segment, git SHA, data fingerprint, and headline metrics.
 - The **parent process writes the index**, because DuckDB allows only one writer.
 
 Rules:
-- **Failed runs are not stored.** Any run can be deleted; its access-log entries stay (see [[Spec]]).
-- **Result identity** is `(spec hash, framework SHA, strategy SHA, data fingerprint)`. The spec hash alone says what was asked for, not which code or data ran. `sbt2 runs list` groups by result identity, so reruns of an identical backtest show together and runs that only share a spec hash don't.
+- **Failed runs are not stored.** Any run can be deleted.
+- **Result identity** is `(spec hash, git SHA, data fingerprint)`. The spec hash alone says what was asked for, not which code or data ran. `sbt2 runs list` groups by result identity, so reruns of an identical backtest show together and runs that only share a spec hash don't.
 - Cross-sectional runs record their universe and carry a **survivorship warning** when the data source can't provide delisted instruments.
 - The store covers results only. The catalog uses nautilus's own storage layer, and raw downloads stay local files.
 

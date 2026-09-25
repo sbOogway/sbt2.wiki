@@ -47,10 +47,9 @@ L2 data is **never** bulk-loaded; it's always streamed from the catalog. Streami
 
 ## batch
 
-1. **Lockbox and split checks** from [[Spec]]; every validation or test attempt is appended to the access log.
-2. **preflight** for every run.
-3. **Execute** each run in a **fresh process** (never a reused pool worker) with a hard memory cap (a cgroup `MemoryMax`, e.g. via `systemd-run --user --scope`). A fresh process is needed for the cap to apply, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. If it goes over the cap, only that run dies, reported as out of memory.
-4. **Commit.** The child writes through a sink from the `ResultStore` into staging. On success the parent commits it: the store moves it into place, computes headline metrics and writes the index row. On failure the staging output is discarded, so failed runs are never stored.
+1. **preflight** for every run.
+2. **Execute** each run in a **fresh process** (never a reused pool worker) with a hard memory cap (a cgroup `MemoryMax`, e.g. via `systemd-run --user --scope`). A fresh process is needed for the cap to apply, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. If it goes over the cap, only that run dies, reported as out of memory.
+3. **Commit.** The child writes through a sink from the `ResultStore` into staging. On success the parent commits it: the store moves it into place, computes headline metrics and writes the index row. On failure the staging output is discarded, so failed runs are never stored.
 
 A batch is any list of run specs: segments, parameters, symbols or strategies. Runs execute in parallel, one fresh process each, with **concurrency bounded by the memory budget**. Each child writes only its own staging output; the parent commits and writes the index.
 
@@ -59,11 +58,11 @@ A batch is any list of run specs: segments, parameters, symbols or strategies. R
 Every run records:
 - **run_id**: a UUIDv7, unique per execution and time-sortable
 - **spec hash** of the resolved spec
-- **git SHA of the framework and of the strategy code** (or a source hash of the strategy module), each with a dirty-tree flag
+- the **git SHA** of the repo (framework and strategies live in it together), with a dirty-tree flag
 - a **data fingerprint** from the manifest entries the run read, plus any known-gap days it skipped
 - the settlement currency, the seed and the universe of instruments
 
-The **result identity** is `(spec hash, framework SHA, strategy SHA, data fingerprint)`. See [[Results]].
+The **result identity** is `(spec hash, git SHA, data fingerprint)`. See [[Results]].
 
 ## Errors
 
