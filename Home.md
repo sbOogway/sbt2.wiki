@@ -1,8 +1,8 @@
 # sbt2
 
-sbt2 is a backtesting engine for crypto perpetual futures, built on [nautilus_trader](https://nautilustrader.io). It is a from-scratch rewrite of [sbt](https://github.com/sbOogway/sbt), which grew too messy to maintain. See [[Lessons from v1]].
+sbt2 is a backtesting engine built on [nautilus_trader](https://nautilustrader.io). It is a from-scratch rewrite of [sbt](https://github.com/sbOogway/sbt), which grew too messy to maintain. See [[Lessons from v1]].
 
-The first target is **Bybit linear perpetuals with full L2 order book and trade data**, taken from Bybit's public data dumps. Other asset classes may come later; the design keeps that possible.
+It is **source- and asset-agnostic**: data sources plug in as adapters (see [[Data sources]]), and the rest of the system only sees nautilus types. It supports full L2 order book and trade data.
 
 ## Guiding principles
 
@@ -16,6 +16,7 @@ The first target is **Bybit linear perpetuals with full L2 order book and trade 
 ## Pages
 
 - [[Architecture]]: module map, data flow, dependency rules
+- [[Data sources]]: pluggable source adapters
 - Modules: [[Download]] · [[Ingest]] · [[Spec]] · [[Strategy]] · [[Venue]] · [[Engine]] · [[Analysis]] · [[Research]] · [[CLI]]
 - [[Quality]]: testing and CI
 - [[Decisions]]: what we chose and why

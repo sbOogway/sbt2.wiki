@@ -4,19 +4,21 @@
 
 ## Sources
 
-CCXT cannot provide historical L2 or trades. It only wraps Bybit's live APIs, which serve the current book and roughly the last 1000 trades. History comes from Bybit's public dumps.
+Each data source (an exchange, a vendor, a public dump) is a **source adapter** that knows where its files live and how to fetch them. Download itself is source-agnostic: it schedules the fetches and guarantees the behaviour below. Source adapters are listed on [[Data sources]].
 
-| Data | Source | Notes |
-|---|---|---|
-| Trades | `public.bybit.com/trading/{SYM}/{SYM}{YYYY-MM-DD}.csv.gz` | Daily, available from 2020. Older files are sorted newest-first. |
-| L2 order book | `quote-saver.bycsi.com/orderbook/linear/{SYM}/{date}_{SYM}_ob{depth}.data.zip` | Daily. `ob500` through 2025-08-20, `ob200` from 2025-08-21. Same format for both. |
-| Instrument spec | REST `instruments-info` + `risk-limit` | Today's spec only; delisted symbols aren't served. |
-| Funding rates | REST funding history | Needed by the funding module. |
-| Mark price | REST mark-price klines | Funding is charged on mark price. |
+A source can provide any of:
+
+| Data | Needed for |
+|---|---|
+| Trades | trade-driven strategies, bars |
+| L2 order book | book strategies, realistic fills |
+| Instrument specs | real tick size, precision, margin |
+| Funding rates | the funding module (perps) |
+| Mark price | funding and margin |
 
 ## Behaviour
 
-- Files keep Bybit's own names under `data/raw/bybit/linear/{SYM}/`.
+- Files keep the source's own names under `data/raw/{source}/…`.
 - **Atomic and idempotent.** Each file is written to `.part` and renamed on completion, with the size checked against `content-length`. Re-runs skip files that are already complete.
-- A day Bybit has no file for (404) is reported as **missing**, never treated as fatal.
+- A day the source has no file for (404) is reported as **missing**, never treated as fatal.
 - Downloads run concurrently, with retries and backoff.

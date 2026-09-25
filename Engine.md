@@ -16,7 +16,7 @@
 Splits are **fixed calendar dates**, never fractions of the loaded data, and are defined in versioned config:
 
 ```toml
-[split.bybit_l2_v1]
+[split.main_v1]
 train      = ["2024-01-01", "2025-06-30"]
 embargo    = "7d"                          # gap: nothing trades, nothing fits
 validation = ["2025-07-08", "2025-12-31"]

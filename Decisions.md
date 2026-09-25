@@ -6,13 +6,13 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 
 | Decision | Why |
 |---|---|
-| Bybit public dumps for L2 and trades | CCXT only reaches live APIs: the current book and ~1000 recent trades. |
+| Pluggable source adapters; Bybit is the first | The core must not depend on any one exchange. Source-specific decisions live on the source's page, e.g. [[Source Bybit]]. |
 | Separate `download` and `ingest` modules | Network and parsing fail differently. Raw files make ingestion offline and repeatable. |
-| Custom streaming L2 converter | Nautilus's Bybit loader loads whole days into pandas, uses the wrong timestamp and never sets `F_LAST`. |
-| Today's instrument spec, fail loudly on mismatch | History isn't served. A loud failure beats v1's guessed specs. |
+| Streaming L2 conversion, never whole-day loads | Memory safety; nautilus's own loaders load whole days into pandas. |
+| Instrument specs are real, fail loudly on mismatch | v1 guessed specs. |
 | Bars built from trades at ingest | Consistent with the tick data; no second source. |
 | Direct-Arrow catalog writer | ~3× faster ingest. Safe thanks to the version pin and a round-trip test. |
-| Funding uses mark price | That's what Bybit charges on. |
+| Funding uses mark price | That's what perp exchanges charge on. |
 
 ## Backtesting
 
@@ -43,7 +43,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | `ResultStore` interface; parquet + DuckDB by default | The backend can be swapped later; DuckDB queries the parquet directly. |
 | Parent process writes the index | DuckDB allows a single writer. |
 | Failed runs not stored; any run deletable | Keeps the store simple. |
-| Asset classes run separately, account in USDT | Avoids FX conversion and mixed trading calendars. |
+| Asset classes run separately, one settlement currency per account | Avoids FX conversion and mixed trading calendars. |
 
 ## Project
 

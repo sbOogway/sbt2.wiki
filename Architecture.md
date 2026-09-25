@@ -4,7 +4,7 @@
 
 | Module | Responsibility |
 |---|---|
-| [[Download]] | Network in, raw files out. Fetches Bybit dumps, instrument specs, funding rates and mark prices. No parsing. |
+| [[Download]] | Network in, raw files out. Source adapters fetch trades, L2, instrument specs, funding rates and mark prices. No parsing. See [[Data sources]]. |
 | [[Ingest]] | Raw files in, nautilus catalog out. No network. |
 | [[Spec]] | Reads, validates and expands run spec files into concrete run specs. |
 | [[Strategy]] | Plain-Python strategy core, plus the one nautilus adapter that hosts it. |
@@ -17,7 +17,7 @@
 ## Data flow
 
 ```
- Bybit dumps + REST ──► download ──► data/raw
+ data sources     ──► download ──► data/raw
                                         │
                                         ▼
                                      ingest ──► data/catalog (nautilus ParquetDataCatalog)
@@ -41,16 +41,16 @@ analysis ─► RunOutput / results store
 strategy, venue, spec ─► nothing of ours
 ```
 
-- `download` and `ingest` are independent of each other. They share only the Bybit layout conventions: URLs, raw paths and the instrument-id format.
+- `download` and `ingest` are independent of each other. They share only each source adapter's conventions: URLs, raw paths and the instrument-id format.
 - `ingest` is the only writer to the catalog, and `engine` only reads it.
-- The engine knows nothing about Bybit files, the CLI or storage.
+- The engine knows nothing about data sources or raw files, the CLI or storage.
 - Strategy code never imports the engine or the order API.
 
 ## Default on-disk layout
 
 ```
 data/
-├── raw/        downloads, Bybit's own file names kept
+├── raw/        downloads, one folder per source, the source's own file names kept
 ├── catalog/    nautilus ParquetDataCatalog
 └── results/
     ├── runs/{run_id}/   equity, fills, positions, [orders] as parquet + the run spec

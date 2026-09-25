@@ -6,22 +6,20 @@
 
 | Output | From | Notes |
 |---|---|---|
-| Instruments (`CryptoPerpetual`) | saved instrument spec | Price precision comes from `priceScale`, not `tickSize`. **Fails loudly** if the data doesn't fit the spec. |
-| `OrderBookDelta` | L2 dump | Streamed, never loaded whole. |
-| `TradeTick` | trades dump | Sorted, with exact nanosecond timestamps parsed from the string. |
+| Instruments | saved instrument spec | The nautilus instrument type matching the asset (e.g. `CryptoPerpetual`). **Fails loudly** if the data doesn't fit the spec. |
+| `OrderBookDelta` | L2 files | Streamed, never loaded whole. |
+| `TradeTick` | trade files | Sorted, with exact nanosecond timestamps. |
 | Bars | trades | Aggregated at ingest (e.g. 1m), used for bar strategies and benchmarks. |
 
-## L2 conversion rules
+Each source adapter supplies the **parsers** that turn its raw format into these types. Format-specific rules (timestamps, snapshot handling, quirks) live on the source's page under [[Data sources]].
 
-The format is newline-delimited JSON: one `snapshot`, then `delta` messages.
+## L2 conversion rules (all sources)
 
-- `snapshot` → `CLEAR` + `ADD`s, flagged `F_SNAPSHOT`
+- a snapshot → `CLEAR` + `ADD`s, flagged `F_SNAPSHOT`
 - level size `0` → `DELETE`, otherwise `UPDATE`
-- last delta of every message → `F_LAST`, so nautilus knows the batch is complete
-- `ts_event` = `cts` (matching-engine time), `ts_init` = `ts` (push time)
-- trimmed to the UTC day: each file ends with the next day's opening snapshot
-
-Nautilus's own `BybitOrderBookDeltaDataLoader` is not used. It loads a whole day into pandas (tens of GB for BTC), uses `ts` instead of `cts`, and never sets `F_LAST`.
+- last delta of every source message → `F_LAST`, so nautilus knows the batch is complete
+- `ts_event` = the exchange's matching-engine time, `ts_init` = the time the update was published
+- trimmed to the UTC day
 
 ## Writing
 

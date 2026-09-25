@@ -13,7 +13,7 @@ A named profile (e.g. `bybit_linear`) selects:
 | Latency | `LatencyModel` |
 | Margin | `StandardMarginModel` / `LeveragedMarginModel` |
 | Liquidation | venue config `liquidation_enabled`, `liquidation_trigger_ratio`, `liquidation_cancel_open_orders` |
-| Account | margin account in USDT, netting (one-way mode), leverage, starting balance |
+| Account | margin account in the settlement currency (e.g. USDT), netting (one-way mode), leverage, starting balance |
 
 Rules carried over from v1's mistakes:
 - Slippage is **never** folded into fees.

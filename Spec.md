@@ -11,7 +11,7 @@ A run spec is **the complete description of one backtest: everything needed to r
 | Which strategy? | `strategies.orb:Orb` (an import path, not a registry name) |
 | With which parameters? | `lookback = 20`, `stop_pct = 0.02` |
 | On which instruments? | `BTCUSDT` |
-| Over which period? | split `bybit_l2_v1`, segment `train` |
+| Over which period? | split `main_v1`, segment `train` |
 | On which simulated exchange? | venue profile `bybit_linear` |
 | Capital, benchmark, seed | `capital = 10000`, `benchmark = "BTCUSDT"`, `seed = 42` |
 
@@ -26,7 +26,7 @@ You write specs as TOML. A file may contain **lists**, and is then expanded into
 ```toml
 strategy = "strategies.orb:Orb"
 symbols  = ["BTCUSDT", "ETHUSDT"]    # 2
-split    = "bybit_l2_v1"
+split    = "main_v1"
 segment  = "train"
 venue    = "bybit_linear"
 capital  = 10_000
