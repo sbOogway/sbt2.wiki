@@ -25,7 +25,7 @@ Terms used across this wiki, grouped by topic.
 | **Resolved run spec** | A run spec with every name replaced by its contents: instrument ids, asset class, split dates, venue profile values, parameter defaults, warm-up. |
 | **Spec hash** | Hash of the resolved run spec. Same hash = same backtest request. |
 | **Result identity** | `(spec hash, git SHA, data fingerprint)`. Two runs are the same result only if all three match. |
-| **Output sink** | The interface `run.execute` writes its output to during a run. The results store hands one out per run, writing to staging, and commits it only on success. See [[Results]]. |
+| **Output sink** | The interface `run.execute` writes its output to during a run. The results store hands one out per run, writing straight into the run's folder. See [[Results]]. |
 | **run_id** | A UUIDv7 (a unique id that sorts by creation time), new for every execution. Re-running a spec gives the same spec hash and a new run_id. |
 | **RunOutput** | The raw facts a run produced: equity, fills, positions, carry ledger, status, provenance. No metrics. |
 | **Provenance** | What's needed to reproduce a run: spec hash, git SHA with a dirty flag, data fingerprint, seed, universe. |

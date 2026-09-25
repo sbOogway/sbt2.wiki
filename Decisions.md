@@ -32,7 +32,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | nautilus_trader 1.231.0, pinned | Latest stable release; 2.0 was still a release candidate. |
 | Three segments (train / validation / test), each run separately | Comparable metrics, and no leakage through carried-over positions or equity. |
 | Segments are fixed dates in versioned config | v1's fractional split moved whenever more data was downloaded. |
-| The engine is a function, `run.execute`, not a module; `run.batch` orchestrates | `execute` stays testable in-process without a module boundary; pre-flight, processes and commit sit next to it in one module. |
+| The engine is a function, `run.execute`, not a module; `run.batch` orchestrates | `execute` stays testable in-process without a module boundary; pre-flight and processes sit next to it in one module. |
 | Hash the resolved spec, not names | Editing a split or venue profile must change the hash. |
 | Splits: explicit UTC dates, half-open, embargo as a checked minimum gap | No off-by-one at boundaries; the embargo can't be silently broken. |
 | Splits are global | Comparable across universes. Editing a split changes the resolved-spec hash, so old results stay distinguishable. |
@@ -54,7 +54,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | One strategy per run | Keeps things simple. Multi-strategy accounts are deferred. |
 | Venue profile names the venue and asset class; resolve maps symbols to `InstrumentId` | One place decides the asset class; mismatched instruments fail at resolve. |
 | Resolving lives in spec; spec imports strategies for metadata only | Parse, expand, resolve and hash were split between spec and runner. Parameter validation and warm-up need the metadata; strategy code only runs in the child process. |
-| `run.execute` writes through an output sink interface; `run.batch` commits staging on success | Streaming output without the engine knowing about storage, and failed runs never leave partial results. |
+| `run.execute` writes through an output sink interface, straight into the run's folder; no staging | Streaming output without the engine knowing about storage. Staging and commit were more work than they're worth. |
 | Fresh process per run, never a reused worker | The cgroup memory cap applies per process, and no nautilus global state leaks between runs. |
 | Strategy pipeline: strategy → sizing → risk guards → reconciler → adapter | Only the thin adapter touches nautilus; all trading logic is pure and unit-testable. Avoids v1's god object. |
 | Result identity = spec hash + git SHA + data fingerprint | The spec hash says what was asked; the rest says what actually ran. |
@@ -70,10 +70,10 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Store, metrics and reports are one `results` module | Metrics were a separate module only so the runner could avoid depending on analysis. Inside one module the problem disappears; metrics stay pure functions. |
 | Benchmark is strategy metadata, not in the run spec | It doesn't change the backtest, so it mustn't change the hash. |
 | Optional, per-strategy benchmarks | A single forced benchmark misleads for market-neutral strategies. |
-| `results` owns RunOutput and the output sink interface | `run` already depends on `results` to commit, so no shared-types module is needed. |
+| `results` owns RunOutput and the output sink interface | `run` already depends on `results` for sinks and index rows, so no shared-types module is needed. |
 | `ResultStore` interface; parquet + DuckDB by default | The backend can be swapped later; DuckDB queries the parquet directly. |
 | Parent process writes the index | DuckDB allows a single writer. |
-| Failed runs not stored; any run deletable | Keeps the store simple. |
+| A failed run crashes the program; no retries or cleanup | Simple, and failures are never hidden. The failed run has no index row; any run can be deleted. |
 | Asset classes run separately, one settlement currency per account | Avoids FX conversion and mixed trading calendars. |
 
 ## Project

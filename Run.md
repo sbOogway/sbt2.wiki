@@ -1,6 +1,6 @@
 # Run
 
-**Executing backtests.** Takes resolved run specs from [[Spec]], checks them, runs each one in a fresh process and commits the output to [[Results]]. The only module that assembles nautilus.
+**Executing backtests.** Takes resolved run specs from [[Spec]], checks them, runs each one in a fresh process and records it in [[Results]]. The only module that assembles nautilus.
 
 Three parts:
 
@@ -8,7 +8,7 @@ Three parts:
 |---|---|
 | `preflight` | Coverage and memory checks, before anything starts. |
 | `execute` | **One backtest, in the current process** (the engine). Resolved spec + output sink in. Knows nothing of processes, batches or storage. |
-| `batch` | Fresh processes, memory caps, parallelism, commit. |
+| `batch` | Fresh processes, memory caps, parallelism, index rows. |
 
 Tests call `execute` directly with a temp-folder sink; the CLI calls `batch`.
 
@@ -48,10 +48,11 @@ L2 data is **never** bulk-loaded; it's always streamed from the catalog. Streami
 ## batch
 
 1. **preflight** for every run.
-2. **Execute** each run in a **fresh process** (never a reused pool worker) with a hard memory cap (a cgroup `MemoryMax`, e.g. via `systemd-run --user --scope`). A fresh process is needed for the cap to apply, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. If it goes over the cap, only that run dies, reported as out of memory.
-3. **Commit.** The child writes through a sink from the `ResultStore` into staging. On success the parent commits it: the store moves it into place, computes headline metrics and writes the index row. On failure the staging output is discarded, so failed runs are never stored.
+2. **Execute** each run in a **fresh process** (never a reused pool worker) with a hard memory cap (a cgroup `MemoryMax`, e.g. via `systemd-run --user --scope`). A fresh process is needed for the cap to apply, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. The child writes through a sink from the `ResultStore` straight into `runs/{run_id}/`.
+3. **Index.** When a run finishes, the parent computes its headline metrics and writes its index row.
+4. **On any failure, the program crashes.** If a run fails for any reason (strategy error, data error, out of memory), `batch` stops the other runs and exits with the error, naming the failed run and its folder. No retries, no cleanup. A failed run has no index row, so it doesn't show up in `sbt2 runs list`; its partial folder stays on disk for inspection until you delete it.
 
-A batch is any list of run specs: segments, parameters, symbols or strategies. Runs execute in parallel, one fresh process each, with **concurrency bounded by the memory budget**. Each child writes only its own staging output; the parent commits and writes the index.
+A batch is any list of run specs: segments, parameters, symbols or strategies. Runs execute in parallel, one fresh process each, with **concurrency bounded by the memory budget**. Each child writes only its own run folder; the parent writes the index.
 
 ## Provenance
 
@@ -66,4 +67,4 @@ The **result identity** is `(spec hash, git SHA, data fingerprint)`. See [[Resul
 
 ## Errors
 
-Typed errors: missing data, instrument/asset-class mismatch, over budget, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` discards the staging output. Nothing here prints; it logs.
+Typed errors: missing data, instrument/asset-class mismatch, over budget, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` stops the whole program with that error. Nothing here prints; it logs.
