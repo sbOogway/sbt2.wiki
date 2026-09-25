@@ -1,0 +1,54 @@
+# Decisions
+
+Each decision with its reason. Newest decisions go at the bottom of their section.
+
+## Data
+
+| Decision | Why |
+|---|---|
+| Bybit public dumps for L2 and trades | CCXT only reaches live APIs: the current book and ~1000 recent trades. |
+| Separate `download` and `ingest` modules | Network and parsing fail differently. Raw files make ingestion offline and repeatable. |
+| Custom streaming L2 converter | Nautilus's Bybit loader loads whole days into pandas, uses the wrong timestamp and never sets `F_LAST`. |
+| Today's instrument spec, fail loudly on mismatch | History isn't served. A loud failure beats v1's guessed specs. |
+| Bars built from trades at ingest | Consistent with the tick data; no second source. |
+| Direct-Arrow catalog writer | ~3× faster ingest. Safe thanks to the version pin and a round-trip test. |
+| Funding uses mark price | That's what Bybit charges on. |
+
+## Backtesting
+
+| Decision | Why |
+|---|---|
+| nautilus_trader 1.231.0, pinned | Latest stable release; 2.0 was still a release candidate. |
+| Three segments (train / validation / test), each run separately | Comparable metrics, and no leakage through carried-over positions or equity. |
+| Segments are fixed dates in versioned config | v1's fractional split moved whenever more data was downloaded. |
+| Segment handling lives in the engine | Only the engine needs it. A separate module was overkill. |
+| Plain-Python strategies, decoupling level A | Testable without the engine, and live-ready. Nautilus data types stay usable, because converting every L2 event would be too slow. |
+| Intents (target position / quotes), not orders | Removes shadow position state; market making fits without an escape hatch. |
+| Strategies referenced by import path | No registry to maintain or silently collide. |
+| Venue = nautilus built-ins + a custom funding module | Nautilus already covers fees, fills, latency, margin and liquidation. Funding is the only gap. |
+| High-level `BacktestNode` with streaming | Config-driven, and streams natively, which is essential for L2 memory safety. |
+| One isolated process per run, parallel batches | A crash or out-of-memory kills one run, not the program. |
+| run_id is a UUIDv7, plus spec hash, git SHA and data fingerprint | Unique, time-sortable ids, and every result is reproducible. |
+| Seed in the run spec with a fixed default | Random fill models stay reproducible. |
+| One strategy per run | Keeps things simple. Multi-strategy accounts are deferred. |
+
+## Analysis
+
+| Decision | Why |
+|---|---|
+| Hourly mark-to-market equity | Realized-PnL-only metrics hide drawdowns. |
+| 365-day calendar annualization | Crypto trades every day; also comparable across asset classes later. |
+| QuantStats-style tearsheets, on demand | The preferred report format; avoids piles of HTML from batches. |
+| Optional, per-strategy benchmarks; buy-and-hold as spot with entry fee | A single forced BTC benchmark misleads for market-neutral strategies. |
+| `ResultStore` interface; parquet + DuckDB by default | The backend can be swapped later; DuckDB queries the parquet directly. |
+| Parent process writes the index | DuckDB allows a single writer. |
+| Failed runs not stored; any run deletable | Keeps the store simple. |
+| Asset classes run separately, account in USDT | Avoids FX conversion and mixed trading calendars. |
+
+## Project
+
+| Decision | Why |
+|---|---|
+| Docs in this wiki, not in the repo | Docs kept in the repo drifted from the code in v1. |
+| Woodpecker CI with the GitHub forge | Preference; not GitHub Actions. |
+| Lint, type checking, golden-run tests from day one | v1 had none of them. |

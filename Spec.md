@@ -1,0 +1,42 @@
+# Spec
+
+**Reads, validates and expands run spec files.** Both the CLI and the engine use this module. It has no heavy dependencies.
+
+## Run spec
+
+A run spec is **the complete description of one backtest: everything needed to run it, and nothing else.**
+
+| Question | Example |
+|---|---|
+| Which strategy? | `strategies.orb:Orb` (an import path, not a registry name) |
+| With which parameters? | `lookback = 20`, `stop_pct = 0.02` |
+| On which instruments? | `BTCUSDT` |
+| Over which period? | split `bybit_l2_v1`, segment `train` |
+| On which simulated exchange? | venue profile `bybit_linear` |
+| Capital, benchmark, seed | `capital = 10000`, `benchmark = "BTCUSDT"`, `seed = 42` |
+
+- The same run spec always means the same backtest, so it's hashable.
+- It contains no results, output paths, report options or storage locations.
+- The **seed** has a fixed default, so random fill models stay reproducible.
+
+## Spec files and batches
+
+You write specs as TOML. A file may contain **lists**, and is then expanded into one concrete run spec per combination:
+
+```toml
+strategy = "strategies.orb:Orb"
+symbols  = ["BTCUSDT", "ETHUSDT"]    # 2
+split    = "bybit_l2_v1"
+segment  = "train"
+venue    = "bybit_linear"
+capital  = 10_000
+
+[params]
+lookback = [20, 50]                  # × 2 → 4 run specs
+stop_pct = 0.02
+```
+
+## Validation
+
+- Unknown or mistyped strategy parameters fail **before** anything runs, with a message listing the valid ones.
+- Strategies are referenced by import path, so there's no registry to maintain and names can't silently collide. v1 had a duplicate registry key that made one strategy unreachable.
