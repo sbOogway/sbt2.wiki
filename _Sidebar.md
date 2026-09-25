@@ -2,6 +2,7 @@
 
 **Design**
 - [[Architecture]]
+- [[C4 model]]
 - [[Glossary]]
 - [[Decisions]]
 - [[Deferred]]

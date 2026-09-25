@@ -1,5 +1,7 @@
 # Architecture
 
+Diagrams of everything on this page: [[C4 model]].
+
 ## Modules
 
 **One module per thing it owns**: a piece of state or a set of files on disk, not one module per step. A module is a package of small files, and no class in it does more than one step. That, not the number of modules, is what keeps v1's god object from coming back.

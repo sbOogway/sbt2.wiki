@@ -18,6 +18,7 @@ The first use case is crypto perpetuals, documented on its own pages ([[Crypto p
 ## Pages
 
 - [[Architecture]]: module map, data flow, dependency rules
+- [[C4 model]]: the architecture as C4 diagrams (context, containers, components, dynamic, deployment)
 - Plug-ins: [[Data sources]] · [[Asset classes]]
 - Modules: [[Data]] · [[Spec]] · [[Strategy]] · [[Run]] · [[Results]] · [[CLI]]
 - [[Quality]]: testing and CI
