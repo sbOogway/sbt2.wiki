@@ -6,12 +6,12 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
-| **Split** | A named set of fixed calendar dates that divides history into segments, e.g. `main_v1`. Global, and frozen once it has access-log entries. A new split's test window must not overlap data already seen. See [[Runner]]. |
+| **Split** | A named set of fixed calendar dates that divides history into segments, e.g. `main_v1`. Global, and frozen once it has access-log entries. A new split's test window must not overlap data already seen. See [[Spec]]. |
 | **Segment** | One part of a split: **train** (develop and tune), **validation** (check what you tuned), **test** (final, untouched check). Each is run separately with fresh capital. |
 | **In-sample / out-of-sample (IS / OOS)** | In-sample is data you developed or tuned on (train). Out-of-sample is data you didn't (validation, test). Only out-of-sample results say anything about the future. |
-| **Embargo** | A gap of unused time between train and validation. Nothing is traded or measured in it, so validation doesn't start on days that are nearly copies of train's last days (same regime, same volatility, positions still open). In sbt2 it's a minimum gap the runner checks. |
+| **Embargo** | A gap of unused time between train and validation. Nothing is traded or measured in it, so validation doesn't start on days that are nearly copies of train's last days (same regime, same volatility, positions still open). In sbt2 it's a minimum gap that [[Spec]] checks. |
 | **Lockbox** | The test segment. Blocked by default; opening it needs `--unlock-test` and a clean working tree, and every access is logged. It protects you from tuning on the data meant to judge you. |
-| **Access log** | An append-only record of every validation or test access (runs and loader reads, failed ones included). Deleting a run never deletes its entries. See [[Results]]. |
+| **Access log** | An append-only record of every validation or test access (runs and loader reads, failed ones included). Deleting a run never deletes its entries. See [[Spec]]. |
 | **Warm-up** | Data streamed before a segment starts so indicators have history. Orders are blocked during warm-up and nothing in it is measured. Declared by the strategy from its parameters. |
 | **Leakage / look-ahead** | Any way information from the future, or from data you shouldn't see, reaches a decision. It makes results look better than they can be. |
 | **Walk-forward** | Repeating train → validation over rolling windows through history instead of one fixed split. [[Deferred]]. |
@@ -27,7 +27,7 @@ Terms used across this wiki, grouped by topic.
 | **Resolved run spec** | A run spec with every name replaced by its contents: instrument ids, asset class, split dates, venue profile values, parameter defaults, warm-up. |
 | **Spec hash** | Hash of the resolved run spec. Same hash = same backtest request. |
 | **Result identity** | `(spec hash, framework SHA, strategy SHA, data fingerprint)`. Two runs are the same result only if all four match. |
-| **Output sink** | Where the engine writes its output during a run. The runner gives it a staging folder and commits it only on success. |
+| **Output sink** | The interface `run.execute` writes its output to during a run. The results store hands one out per run, writing to staging, and commits it only on success. See [[Results]]. |
 | **run_id** | A UUIDv7 (a unique id that sorts by creation time), new for every execution. Re-running a spec gives the same spec hash and a new run_id. |
 | **RunOutput** | The raw facts a run produced: equity, fills, positions, carry ledger, status, provenance. No metrics. |
 | **Provenance** | What's needed to reproduce a run: spec hash, framework and strategy git SHAs with dirty flags, data fingerprint, seed, universe. |
@@ -40,7 +40,7 @@ Terms used across this wiki, grouped by topic.
 | Term | Meaning |
 |---|---|
 | **Data source / source adapter** | A plug-in that knows how to fetch and parse one provider's raw data. See [[Data sources]]. |
-| **Catalog** | nautilus's `ParquetDataCatalog`: nautilus data types stored as parquet files. Written only by [[Ingest]]. |
+| **Catalog** | nautilus's `ParquetDataCatalog`: nautilus data types stored as parquet files. Written only by ingest, in [[Data]]. |
 | **Manifest** | Ingest's record per (instrument, data type, day): raw checksum, row count, ingest version, instrument-spec snapshot. See [[Data]]. |
 | **Instrument spec** | An exchange's definition of an instrument: tick size, precision, lot size, margin, fees. Kept as dated **snapshots**. |
 | **Tick size / price precision** | The smallest price step, and the number of decimals prices are written with. |
@@ -61,6 +61,7 @@ Terms used across this wiki, grouped by topic.
 | **TargetPosition** | "Hold this size", with an execution style (market, or limit at a price) and optional stop-loss / take-profit. |
 | **TargetQuotes** | "Keep these bids and asks in the book", used for market making. |
 | **Flatten** | "Close everything." |
+| **Engine** | `run.execute`: runs one backtest in the current process. A function in [[Run]], not a module. |
 | **Adapter** | The one nautilus `Strategy` subclass. It builds state, runs the plain-Python pipeline and turns order actions into orders. No trading logic. |
 | **Reconciler (cancel-replace)** | A pure function from targets, real position and working orders to order actions: cancel what no longer fits, place what's missing. |
 | **Risk guard** | A reusable, per-run filter over a strategy's targets: veto, cap or flatten. |
@@ -73,7 +74,7 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
-| **Venue / venue profile** | The simulated exchange, and a named set of its settings (fees, fills, latency, margin, account). See [[Venue]]. |
+| **Venue / venue profile** | The simulated exchange, and a named set of its settings (fees, fills, latency, margin, account). See [[Spec]]. |
 | **Maker / taker** | Maker orders rest in the book and add liquidity; taker orders fill immediately against it. Usually charged different fees. |
 | **Slippage** | The difference between the price you expected and the price you got. Comes from the fill model, never folded into fees. |
 | **Fill model** | nautilus's rule for when and at what price simulated orders fill. |
@@ -111,5 +112,5 @@ Terms used across this wiki, grouped by topic.
 | **Actor** | A nautilus component that receives events but doesn't trade. |
 | **`SimulationModule`** | nautilus's hook for adding custom behaviour to a simulated venue. |
 | **Asset class** | A plug-in defining instrument type, calendar, annualization, carry module, margin defaults, valuation price and buy-and-hold convention. See [[Asset classes]]. |
-| **Pre-flight** | The runner's checks before a run starts: data coverage and memory budget. |
+| **Pre-flight** | [[Run]]'s checks before a run starts: data coverage, instrument types and memory budget. |
 | **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. Used so an out-of-memory run dies alone. |

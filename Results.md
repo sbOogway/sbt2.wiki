@@ -1,26 +1,63 @@
 # Results
 
-**What runs produced, stored.** Owns the `ResultStore` interface and backend and the out-of-sample access log. The RunOutput schema lives in [[Core]]. The [[Runner]] writes; [[Analysis]] and the [[CLI]] read.
+**What runs produced, and how they did.** Three parts: `store` (what was produced, stored), `metrics` (pure formulas) and `report` (tearsheets, comparisons, benchmarks). [[Run]] writes; the [[CLI]] and notebooks read. Results never runs backtests.
 
-## RunOutput
+## RunOutput and the output sink
 
-Equity series (from the equity sampler), fills, positions, the carry ledger, optionally orders, the run status, the resolved spec and provenance.
+**RunOutput**: equity series (from the equity sampler), fills, positions, the carry ledger, optionally orders, the run status, the resolved spec and provenance.
 
-## Store
+The **output sink** is an interface: `append_equity`, `append_fill`, `append_position`, `append_carry`, `finalize`. `run.execute` writes to it during the run and never knows where the data goes. The store hands out a sink for each run; the default one writes parquet into a staging folder.
 
-A `ResultStore` **interface**, so the backend can be swapped without touching other code.
-- **Staging and commit.** A running engine writes into `runs/.staging/{run_id}/` through its output sink. The runner moves the folder to `runs/{run_id}/` only on success and deletes it on failure.
-- **Default backend:** `data/results/runs/{run_id}/` as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a **DuckDB** index with one row per run.
-- The index row holds the run_id, spec hash, strategy, parameters, universe, split and segment, git SHAs, data fingerprint, and headline metrics (computed by [[Metrics]] at commit).
+## store
+
+A `ResultStore` **interface**, so the backend can be swapped without touching other code. It covers:
+- **sinks** for new runs, writing to staging;
+- **commit** on success (move into place, headline metrics, index row) and **discard** on failure;
+- **queries** (list, load a run's equity, fills, positions, carry ledger) and **delete**.
+
+**Default backend:**
+- `data/results/runs/{run_id}/` as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a **DuckDB** index with one row per run.
+- Running backtests write into `runs/.staging/{run_id}/`; commit moves the folder, discard deletes it.
+- The index row holds the run_id, spec hash, strategy, parameters, universe, split and segment, git SHAs, data fingerprint, and headline metrics.
 - The **parent process writes the index**, because DuckDB allows only one writer.
-- **Failed runs are not stored** as results. Any run can be deleted.
+
+Rules:
+- **Failed runs are not stored.** Any run can be deleted; its access-log entries stay (see [[Spec]]).
 - **Result identity** is `(spec hash, framework SHA, strategy SHA, data fingerprint)`. The spec hash alone says what was asked for, not which code or data ran. `sbt2 runs list` groups by result identity, so reruns of an identical backtest show together and runs that only share a spec hash don't.
 - Cross-sectional runs record their universe and carry a **survivorship warning** when the data source can't provide delisted instruments.
+- The store covers results only. The catalog uses nautilus's own storage layer, and raw downloads stay local files.
 
-## Out-of-sample access log
+## metrics
 
-- An **append-only** table, separate from runs: one row for every attempt on validation or test (runs and loader reads), including failed attempts.
-- **Deleting a run never deletes its access-log entries.**
-- The [[Runner]] uses it to **freeze splits** and to reject new splits whose test window overlaps data already seen.
+**Pure formulas.** Equity, fills, positions and a calendar in; numbers out. No I/O. Used by `store` for the headline metrics at commit and by `report` for the full set.
 
-The store covers results only. The catalog uses nautilus's own storage layer, and raw downloads stay local files.
+- Built on **mark-to-market equity** from the equity sampler, never realized PnL alone.
+- Computed over the **segment's dates only**. Warm-up is excluded.
+- **Annualization comes from the asset class's calendar.**
+- Nautilus's statistic classes can be reused as formulas, fed with our mark-to-market returns rather than its defaults (252-day annualization, realized-PnL returns).
+
+| Group | Metrics |
+|---|---|
+| Performance | total and annualized return, volatility, Sharpe, Sortino, max drawdown and its duration, Calmar |
+| Trades | count, win rate, average win vs average loss, profit factor, expectancy, holding time, turnover |
+| Costs | gross PnL → fees → carry (from the carry ledger) → net PnL |
+| Exposure | gross and net leverage over time, time in market |
+| Per instrument | the same numbers, split by symbol |
+
+**Headline metrics** (stored in the index): net return, annualized return, Sharpe, max drawdown, trade count, total fees, total carry.
+
+## report
+
+Generated **on demand**, never automatically after every run.
+- **Single run:** a QuantStats-style tearsheet, with the benchmark overlaid when one is set, per-instrument breakdowns and the cost waterfall (gross → fees → carry → net).
+- **Comparisons:** train vs validation with the degradation stated plainly, and batch tables across parameters, symbols or strategies.
+
+### Benchmarks
+
+Optional and **chosen per strategy**: the strategy declares a default in its metadata, and `sbt2 report --benchmark` can override it. The benchmark is not part of the run spec, because it doesn't change the backtest. A market-neutral strategy compared against a long-only index would be misleading.
+- **Buy and hold** one instrument; the asset class's buy-and-hold convention defines how it's held (e.g. for crypto perps: the perp price series, no funding, entry fee only)
+- **Equal-weight basket** of the universe
+- **External series** supplied as a file
+- **None / cash**
+
+Benchmarks are computed from our own data (via [[Data]]), on the same segment and the same sampling grid.

@@ -1,0 +1,70 @@
+# Run
+
+**Executing backtests.** Takes resolved run specs from [[Spec]], checks them, runs each one in a fresh process and commits the output to [[Results]]. The only module that assembles nautilus.
+
+Three parts:
+
+| Part | Job |
+|---|---|
+| `preflight` | Coverage and memory checks, before anything starts. |
+| `execute` | **One backtest, in the current process** (the engine). Resolved spec + output sink in. Knows nothing of processes, batches or storage. |
+| `batch` | Fresh processes, memory caps, parallelism, commit. |
+
+Tests call `execute` directly with a temp-folder sink; the CLI calls `batch`.
+
+## preflight
+
+1. **Coverage check** via [[Data]]: every instrument must have every declared data type on every trading day of the asset class's calendar in `[start − warm-up, end)`. Days on the source's **known-gaps list** (see [[Data sources]]) are allowed and recorded in provenance. Any other missing day fails the run *before* it starts, with a clear message.
+2. **Instrument check:** every instrument's type must match the run's asset class.
+3. **Memory pre-flight:** estimate peak memory from the manifest's row counts, refuse the run if it's over budget, and choose the streaming chunk size.
+
+## execute
+
+1. **Build the nautilus config.** Nautilus's high-level `BacktestNode`:
+   - the venue from the resolved venue profile (see [[Spec]]) + the asset class's carry module,
+   - catalog data configs for the strategy's **declared inputs only**, over `[segment start − warm-up, segment end)`,
+   - the adapter hosting the strategy pipeline (see [[Strategy]]),
+   - the equity sampler.
+2. **Run**, with data streamed from the catalog in chunks.
+3. **Write the output through the sink** as it's produced: equity samples, fills, positions, carry-ledger rows, then finalize. No metrics are computed here. The sink interface lives in [[Results]]; `execute` never knows where it writes.
+
+### Rules
+
+- **Declared inputs drive fills.** The venue's book type follows what the strategy declared: a bar-only strategy fills on bars, a strategy that declares L2 fills against the book. L2 is never loaded for a strategy that didn't ask for it.
+- **Warm-up:** data is streamed from before the segment start and orders are blocked until the start. The duration comes from the strategy.
+- **Data outside the resolved window is never streamed.**
+
+### Equity sampler
+
+A small nautilus Actor, separate from the strategy adapter, that records **mark-to-market equity** (balance plus unrealized PnL) at a fixed interval. The interval is part of the run spec: **1h by default**, finer for strategies like L2 market making.
+
+- Open positions are valued at the asset class's **valuation price** (e.g. mark price for perps; see [[Asset classes]]).
+- The grid is aligned to the segment start. Nothing is sampled during warm-up.
+
+### Memory safety
+
+L2 data is **never** bulk-loaded; it's always streamed from the catalog. Streaming bounds the input, strategy state is bounded, and output goes to the sink as it's produced rather than being held for the whole run. The outer bounds are `preflight`'s budget and `batch`'s per-process cap.
+
+## batch
+
+1. **Lockbox and split checks** from [[Spec]]; every validation or test attempt is appended to the access log.
+2. **preflight** for every run.
+3. **Execute** each run in a **fresh process** (never a reused pool worker) with a hard memory cap (a cgroup `MemoryMax`, e.g. via `systemd-run --user --scope`). A fresh process is needed for the cap to apply, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. If it goes over the cap, only that run dies, reported as out of memory.
+4. **Commit.** The child writes through a sink from the `ResultStore` into staging. On success the parent commits it: the store moves it into place, computes headline metrics and writes the index row. On failure the staging output is discarded, so failed runs are never stored.
+
+A batch is any list of run specs: segments, parameters, symbols or strategies. Runs execute in parallel, one fresh process each, with **concurrency bounded by the memory budget**. Each child writes only its own staging output; the parent commits and writes the index.
+
+## Provenance
+
+Every run records:
+- **run_id**: a UUIDv7, unique per execution and time-sortable
+- **spec hash** of the resolved spec
+- **git SHA of the framework and of the strategy code** (or a source hash of the strategy module), each with a dirty-tree flag
+- a **data fingerprint** from the manifest entries the run read, plus any known-gap days it skipped
+- the settlement currency, the seed and the universe of instruments
+
+The **result identity** is `(spec hash, framework SHA, strategy SHA, data fingerprint)`. See [[Results]].
+
+## Errors
+
+Typed errors: missing data, instrument/asset-class mismatch, over budget, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` discards the staging output. Nothing here prints; it logs.

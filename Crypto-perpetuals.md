@@ -20,7 +20,7 @@ The first [[asset class|Asset classes]]. First data source: [[Source Bybit]] (li
 
 Nautilus 1.231 delivers `FundingRateUpdate` data to strategies, but **nothing charges or credits the account**. Without this module, every backtest that holds a position acts as if funding were zero.
 
-The funding module is the [[Venue]]'s carry module for perps. At each funding time it charges or credits `position size × mark price × funding rate` to the account and records the payment in the carry ledger. The funding interval comes from each instrument's spec. It's usually 8h, but some instruments, e.g. XAUT, use 4h.
+The funding module is the carry module for perps (see [[Asset classes]]). At each funding time it charges or credits `position size × mark price × funding rate` to the account and records the payment in the carry ledger. The funding interval comes from each instrument's spec. It's usually 8h, but some instruments, e.g. XAUT, use 4h.
 
 Funding rates and mark prices are downloaded by the source and ingested into the catalog as `FundingRateUpdate` / `MarkPriceUpdate`. They stream with the run, and the module reads the latest values from the nautilus cache at each funding time.
 

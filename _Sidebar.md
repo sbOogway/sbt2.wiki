@@ -17,16 +17,9 @@
 - [[Source Bybit]]
 
 **Modules**
-- [[Core]]
-- [[Download]]
-- [[Ingest]]
 - [[Data]]
 - [[Spec]]
 - [[Strategy]]
-- [[Venue]]
-- [[Engine]]
-- [[Runner]]
+- [[Run]]
 - [[Results]]
-- [[Metrics]]
-- [[Analysis]]
 - [[CLI]]

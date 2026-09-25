@@ -52,7 +52,7 @@ Strategies **may import nautilus data types**: `OrderBook`, `Bar`, the indicator
 
 ## Metadata
 
-What the [[Runner]] reads from a strategy **without running it**: parameter schema and defaults, `warmup(params)`, declared inputs, and an optional **default benchmark** used by [[Analysis]].
+What [[Spec]] reads from a strategy **without running it**: parameter schema and defaults, `warmup(params)`, declared inputs, and an optional **default benchmark** used by [[Results]] reports.
 
 ## Rules
 

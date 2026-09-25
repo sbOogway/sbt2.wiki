@@ -2,12 +2,19 @@
 
 Each decision with its reason. Newest decisions go at the bottom of their section.
 
+## Structure
+
+| Decision | Why |
+|---|---|
+| Six modules, one per thing owned: data, spec, strategy, run, results, cli | The earlier 13-module layout split by step, which needed a `core` module and a separate `metrics` module just to break dependency cycles, and scattered "what is a run" across spec, runner and engine. A module is a package of small files; no class does more than one step, which is what prevents v1's god object. |
+| No shared-types module; each type lives with its owner | `RunSpec` in spec, `RunOutput` and the output sink in results, intents in strategy, plug-in interfaces in `sources/base.py` and `assets/base.py`. With fewer modules the graph stays one-way without a leaf module for types. |
+
 ## Data
 
 | Decision | Why |
 |---|---|
 | Pluggable source adapters; Bybit is the first | The core must not depend on any one exchange. Source-specific decisions live on the source's page, e.g. [[Source Bybit]]. |
-| Separate `download` and `ingest` modules | Network and parsing fail differently. Raw files make ingestion offline and repeatable. |
+| Separate `download` and `ingest` parts of `data`, which never import each other | Network and parsing fail differently. Raw files make ingestion offline and repeatable. |
 | Streaming L2 conversion, never whole-day loads | Memory safety; nautilus's own loaders load whole days into pandas. |
 | Instrument specs are real, fail loudly on mismatch | v1 guessed specs. |
 | Bars built from trades at ingest | Consistent with the tick data; no second source. |
@@ -25,7 +32,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | nautilus_trader 1.231.0, pinned | Latest stable release; 2.0 was still a release candidate. |
 | Three segments (train / validation / test), each run separately | Comparable metrics, and no leakage through carried-over positions or equity. |
 | Segments are fixed dates in versioned config | v1's fractional split moved whenever more data was downloaded. |
-| Engine runs one backtest; a separate runner orchestrates | Keeps the engine pure and testable; processes, lockbox and storage live in one place. |
+| The engine is a function, `run.execute`, not a module; `run.batch` orchestrates | `execute` stays testable in-process without a module boundary; pre-flight, processes and commit sit next to it in one module. |
 | Hash the resolved spec, not names | Editing a split or venue profile must change the hash. |
 | Splits: explicit UTC dates, half-open, embargo as a checked minimum gap | No off-by-one at boundaries; the embargo can't be silently broken. |
 | Splits are global and frozen once they have runs | Comparable across universes; old results and the access log stay meaningful. |
@@ -46,10 +53,9 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | run_id is a UUIDv7, plus spec hash, framework and strategy git SHAs (with dirty flags) and data fingerprint | Unique, time-sortable ids; strategies live outside the framework repo, so one SHA isn't enough. |
 | Seed in the run spec with a fixed default | Random fill models stay reproducible. |
 | One strategy per run | Keeps things simple. Multi-strategy accounts are deferred. |
-| `core` leaf module for shared types | Modules exchange RunSpec, RunOutput and intents without depending on each other; the dependency graph stays one-way. |
 | Venue profile names the venue and asset class; resolve maps symbols to `InstrumentId` | One place decides the asset class; mismatched instruments fail at resolve. |
-| Runner imports strategies for metadata only | Parameter validation and warm-up need it; strategy code only runs in the child process. |
-| Engine writes through an output sink; runner commits staging on success | Streaming output without the engine knowing about storage, and failed runs never leave partial results. |
+| Resolving lives in spec; spec imports strategies for metadata only | Parse, expand, resolve and hash were split between spec and runner. Parameter validation and warm-up need the metadata; strategy code only runs in the child process. |
+| `run.execute` writes through an output sink interface; `run.batch` commits staging on success | Streaming output without the engine knowing about storage, and failed runs never leave partial results. |
 | Fresh process per run, never a reused worker | The cgroup memory cap applies per process, and no nautilus global state leaks between runs. |
 | Splits frozen by access-log entries, not by stored runs | Runs can be deleted; the log can't. |
 | A new split's test window may not overlap already-seen data | Otherwise a new split could reuse seen data as its "untouched" test. |
@@ -64,14 +70,15 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Mark-to-market equity from a separate sampler Actor, 1h by default, configurable | Realized-PnL-only metrics hide drawdowns; L2 strategies need a finer grid. |
 | Annualization from the asset class's calendar | v1 hard-coded 252 days for a 24/7 market. |
 | QuantStats-style tearsheets, on demand | The preferred report format; avoids piles of HTML from batches. |
-| Pure `metrics` module shared by runner and analysis | Headline metrics in the index without the runner depending on analysis. |
+| Store, metrics and reports are one `results` module | Metrics were a separate module only so the runner could avoid depending on analysis. Inside one module the problem disappears; metrics stay pure functions. |
 | Benchmark is strategy metadata, not in the run spec | It doesn't change the backtest, so it mustn't change the hash. |
 | Optional, per-strategy benchmarks | A single forced benchmark misleads for market-neutral strategies. |
-| `results` module owns the store and the access log; the RunOutput schema lives in `core` | Runner writes, analysis reads; engine returns RunOutput without depending on results. |
+| `results` owns RunOutput and the output sink interface | `run` already depends on `results` to commit, so no shared-types module is needed. |
 | `ResultStore` interface; parquet + DuckDB by default | The backend can be swapped later; DuckDB queries the parquet directly. |
 | Parent process writes the index | DuckDB allows a single writer. |
 | Failed runs not stored; any run deletable | Keeps the store simple. |
 | Append-only access log, includes failed attempts, survives deletion | Deleting runs must not erase out-of-sample history. |
+| Access log owned by `spec`, in its own append-only file | It sits with the splits and lockbox rules it enforces, avoids a data ↔ results cycle (loaders log reads, benchmarks read data), doesn't depend on the store's backend, and lets a notebook and a batch append at the same time. |
 | Notebook loaders refuse any split's test dates unless unlocked, and log access | The lockbox covers research too, even when no split is given. |
 | Asset classes run separately, one settlement currency per account | Avoids FX conversion and mixed trading calendars. |
 
