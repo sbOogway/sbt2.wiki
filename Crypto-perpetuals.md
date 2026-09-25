@@ -21,7 +21,7 @@ Nautilus 1.231 delivers `FundingRateUpdate` data to strategies, but **nothing ch
 
 The funding module is the [[Venue]]'s carry module for perps. At each funding time it charges or credits `position size × mark price × funding rate` to the account and records the payment in the carry ledger. The funding interval comes from each instrument's spec. It's usually 8h, but some instruments, e.g. XAUT, use 4h.
 
-Funding rates and mark prices are downloaded by the source and ingested into the catalog like any other data.
+Funding rates and mark prices are downloaded by the source and ingested into the catalog as `FundingRateUpdate` / `MarkPriceUpdate`. They stream with the run, and the module reads the latest values from the nautilus cache at each funding time.
 
 ## Decisions
 

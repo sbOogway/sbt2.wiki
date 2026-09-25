@@ -24,7 +24,7 @@ Rules carried over from v1's mistakes:
 
 Some costs aren't trades: funding on perps, rollover on FX, borrow fees and dividends on equities. Nautilus doesn't charge all of them. An asset class fills that gap with a **carry module**: a nautilus `SimulationModule`, the official extension hook nautilus itself uses for FX rollover interest.
 
-A carry module:
+A carry module reads its inputs (e.g. funding rates, mark prices) from the nautilus cache. They come from the catalog and stream with the run like any other data. It:
 1. at each charge time, looks at open positions,
 2. charges or credits the account balance,
 3. records every payment in a **carry ledger**, so reports can break costs down,

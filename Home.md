@@ -19,7 +19,7 @@ The first use case is crypto perpetuals, documented on its own pages ([[Crypto p
 
 - [[Architecture]]: module map, data flow, dependency rules
 - Plug-ins: [[Data sources]] · [[Asset classes]]
-- Modules: [[Download]] · [[Ingest]] · [[Spec]] · [[Strategy]] · [[Venue]] · [[Engine]] · [[Analysis]] · [[Research]] · [[CLI]]
+- Modules: [[Download]] · [[Ingest]] · [[Data]] · [[Spec]] · [[Strategy]] · [[Venue]] · [[Engine]] · [[Runner]] · [[Results]] · [[Analysis]] · [[Research]] · [[CLI]]
 - [[Quality]]: testing and CI
 - [[Decisions]]: what we chose and why
 - [[Deferred]]: parked for later

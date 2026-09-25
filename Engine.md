@@ -1,53 +1,36 @@
 # Engine
 
-**The one place that runs a backtest.** Run spec in, RunOutput out. It's the only module that assembles nautilus.
+**Runs one backtest, in-process.** Resolved run spec in, RunOutput out. It's the only module that assembles nautilus. It knows nothing about processes, batches, the lockbox or storage; the [[Runner]] handles those.
 
 ## Steps
 
-1. **Resolve the segment.** The segment becomes `[start − warm-up, end]` (see below).
-2. **Check data coverage.** Every instrument must have every declared data type on every trading day of the asset class's calendar in that window. If not, the run fails *before* starting, with a clear message.
-3. **Memory pre-flight.** Estimate peak memory from catalog row counts, refuse the run if it's over budget, and choose the streaming chunk size.
-4. **Build the nautilus config.** Nautilus's high-level `BacktestNode`: venue profile + the asset class's carry module, catalog data configs for the declared data only, and the adapter wrapping the strategy.
-5. **Run in an isolated process** with a hard memory cap (a cgroup `MemoryMax`) and data streamed in chunks.
-6. **Collect raw output** (equity snapshots, fills, positions, optionally orders) and write it to disk. No metrics are computed here.
+1. **Build the nautilus config.** Nautilus's high-level `BacktestNode`:
+   - the venue profile + the asset class's carry module,
+   - catalog data configs for the strategy's **declared inputs only**, over `[segment start − warm-up, segment end)`,
+   - the adapter wrapping the strategy,
+   - the equity sampler.
+2. **Run**, with data streamed from the catalog in chunks.
+3. **Return the RunOutput.** No metrics are computed here.
 
-## Segments (in-sample / out-of-sample)
+## Rules
 
-Splits are **fixed calendar dates**, never fractions of the loaded data, and are defined in versioned config:
+- **Declared inputs drive fills.** The venue's book type follows what the strategy declared: a bar-only strategy fills on bars, a strategy that declares L2 fills against the book. L2 is never loaded for a strategy that didn't ask for it.
+- **Warm-up:** data is streamed from before the segment start and orders are blocked until the start. The duration comes from the strategy (see [[Strategy]]).
+- **Data outside the resolved window is never streamed.**
 
-```toml
-[split.main_v1]
-train      = ["2024-01-01", "2025-06-30"]
-embargo    = "7d"                          # gap: nothing trades, nothing fits
-validation = ["2025-07-08", "2025-12-31"]
-test       = ["2026-01-01", "2026-06-30"]  # lockbox
-```
+## Equity sampler
 
-- **Three segments, each run separately.** Each starts flat with fresh capital.
-- **Data outside the segment is never streamed**, so leakage is impossible by construction.
-- **Warm-up** is a duration. Data is streamed from before the segment start, and orders are blocked until the start.
-- Metrics cover only the segment's own dates.
+A small nautilus Actor, separate from the strategy adapter, that records **mark-to-market equity** (balance plus unrealized PnL) at a fixed interval. The interval is part of the run spec: **1h by default**, finer for strategies like L2 market making.
 
 ## Memory safety
 
-L2 data is **never** bulk-loaded; it's always streamed from the catalog. Bounds, from outermost to innermost:
-- the pre-flight budget refuses runs that won't fit;
-- a per-run process cap contains any overrun: only that run dies, and it's reported as out of memory;
+L2 data is **never** bulk-loaded; it's always streamed from the catalog. Inside the engine:
 - streaming bounds the input;
-- strategy state is bounded, and results are written to disk rather than held in memory.
+- strategy state is bounded;
+- output is written out as it's produced rather than held for the whole run.
 
-## Parallel batches
-
-A batch is any list of run specs: segments, parameters, symbols or strategies. Runs execute in parallel, one isolated process each, with **concurrency bounded by the memory budget**. Each run writes only its own folder; the parent process writes the results index.
-
-## Provenance
-
-Every run records:
-- **run_id**: a UUIDv7, unique per execution and time-sortable
-- **spec hash**: identifies what was run
-- **git SHA** of the code, and a **data fingerprint** of the catalog data used
-- the base currency, the seed and the universe of instruments
+The outer bounds (pre-flight budget, per-process memory cap) are the [[Runner]]'s job.
 
 ## Errors
 
-Typed errors: missing data, over budget, out of memory, strategy error. The engine never returns half-filled results and never prints; it logs.
+Typed errors: strategy error, data error. The engine never returns half-filled results and never prints; it logs.

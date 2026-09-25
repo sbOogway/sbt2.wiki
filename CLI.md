@@ -7,9 +7,10 @@
 | `sbt2 download` | Fetch raw data from a source (e.g. `--source bybit`) into `data/raw`. |
 | `sbt2 ingest` | Convert raw files into the catalog. |
 | `sbt2 data status` | Show which symbols, data types and days are in the catalog, and flag gaps. |
-| `sbt2 run <spec.toml>` | Expand a spec file and execute the runs, in parallel. A few overrides are allowed, e.g. `--segment`. |
+| `sbt2 run <spec.toml>` | Expand a spec file and execute the runs, in parallel. A few overrides are allowed, e.g. `--segment`. Test-segment runs need `--unlock-test`. |
 | `sbt2 report` | Generate a tearsheet or comparison for stored runs. |
 | `sbt2 runs list \| show \| delete` | Query and manage the results store. |
+| `sbt2 runs access-log` | Show every validation and test access. |
 
 ## Output
 

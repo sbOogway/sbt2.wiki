@@ -1,6 +1,6 @@
 # Spec
 
-**Reads, validates and expands run spec files.** Both the CLI and the engine use this module. It has no heavy dependencies.
+**Parses and expands run spec files.** Pure: it doesn't import strategies or read config. The [[Runner]] then **resolves** each run spec (split dates, venue profile values, parameter defaults, warm-up) and hashes the resolved form.
 
 ## Run spec
 
@@ -14,8 +14,9 @@ A run spec is **the complete description of one backtest: everything needed to r
 | Over which period? | split `main_v1`, segment `train` |
 | On which simulated exchange? | venue profile `bybit_linear` |
 | Capital, benchmark, seed | `capital = 10000`, `benchmark = "BTCUSDT"`, `seed = 42` |
+| Equity sampling | `equity_interval = "1h"` (default) |
 
-- The same run spec always means the same backtest, so it's hashable.
+- The **resolved** run spec is hashed, so the same hash always means the same backtest, even if someone edits a split or a venue profile.
 - It contains no results, output paths, report options or storage locations.
 - The **seed** has a fixed default, so random fill models stay reproducible.
 
@@ -38,5 +39,5 @@ stop_pct = 0.02
 
 ## Validation
 
-- Unknown or mistyped strategy parameters fail **before** anything runs, with a message listing the valid ones.
+- At resolve time, unknown or mistyped strategy parameters fail **before** anything runs, with a message listing the valid ones.
 - Strategies are referenced by import path, so there's no registry to maintain and names can't silently collide. v1 had a duplicate registry key that made one strategy unreachable.

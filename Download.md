@@ -12,7 +12,7 @@ A source can provide any of:
 |---|---|
 | Trades | trade-driven strategies, bars |
 | L2 order book | book strategies, realistic fills |
-| Instrument specs | real tick size, precision, margin |
+| Instrument specs | real tick size, precision, margin. Saved as **dated snapshots**, never overwritten. |
 | Carry data (e.g. funding rates) | the asset class's carry module |
 | Reference prices (e.g. mark price) | carry and margin |
 
