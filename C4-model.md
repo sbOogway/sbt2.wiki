@@ -44,15 +44,15 @@ C4Container
   System_Ext(source, "Data source", "e.g. Bybit")
 
   System_Boundary(sbt2, "sbt2") {
-    Container(parent, "sbt2 CLI (parent process)", "Python", "download, ingest, spec loading, pre-flight, batch orchestration, index, reports")
+    Container(parent, "sbt2 CLI (parent process)", "Python", "download, ingest, spec loading, pre-flight, batch orchestration, reports")
     Container(child, "Backtest process", "Python + nautilus_trader", "One fresh process per run, under a cgroup memory cap. Runs run.execute with a strategy from strategies/")
     Container(notebook, "Notebook", "Jupyter + pandas", "Research through the data loaders")
-    ContainerDb(config, "Versioned config", "TOML in the repo", "Splits, venue profiles, per-source known gaps")
+    ContainerDb(config, "Versioned config", "TOML in the repo", "Splits, venue profiles, per-source known gaps, run settings")
 
     Boundary(disk, "data/ on local disk", "never committed") {
       ContainerDb(raw, "Raw files", "data/raw", "Downloads with the source's own file names")
       ContainerDb(catalog, "Catalog + manifest", "nautilus ParquetDataCatalog", "Instruments, L2 deltas, trades, bars, carry and reference data; manifest per instrument, type, day")
-      ContainerDb(results, "Results store", "parquet + DuckDB index", "runs/{run_id}, index")
+      ContainerDb(results, "Results store", "parquet + DuckDB view", "runs/{run_id} with a summary each; index = view over summaries")
     }
   }
 
@@ -63,9 +63,9 @@ C4Container
   Rel(parent, config, "Reads")
   Rel(parent, raw, "Writes, then ingests")
   Rel(parent, catalog, "Only writer; reads manifest")
-  Rel(parent, results, "Indexes, queries")
+  Rel(parent, results, "Queries, deletes")
   Rel(child, catalog, "Streams the run's window")
-  Rel(child, results, "Writes its run folder via the sink")
+  Rel(child, results, "Writes its run folder and summary via the sink")
   Rel(notebook, catalog, "Reads via loaders")
 
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
@@ -133,11 +133,11 @@ C4Component
       Component(spec, "spec", "Python", "Parse, expand, resolve, hash. Splits, venue profiles")
     }
     Boundary(mrun, "run", "module") {
-      Component(batch, "batch", "Python", "Fresh process per run, memory caps, parallelism, index rows. Crashes on any failure")
-      Component(preflight, "preflight", "Python", "Coverage, instrument type, memory budget")
+      Component(batch, "batch", "Python", "Fresh process per run, memory caps, parallelism = budget / per-run cap. Crashes on any failure")
+      Component(preflight, "preflight", "Python", "Coverage, instrument type")
     }
     Boundary(mresults, "results", "module") {
-      Component(store, "store", "ResultStore interface", "Sinks, index rows, queries, delete")
+      Component(store, "store", "ResultStore interface", "Sinks, summaries, index view, queries, delete")
       Component(report, "report", "Python", "Tearsheets, comparisons, benchmarks")
       Component(metrics, "metrics", "pure functions", "Returns, risk, trades, costs, exposure")
     }
@@ -157,8 +157,8 @@ C4Component
   Rel(batch, preflight, "Checks each run")
   Rel(preflight, catalogread, "Manifest")
   Rel(batch, child, "Spawns")
-  Rel(batch, store, "Index row")
-  Rel(store, metrics, "Headline metrics")
+  Rel(batch, store, "Sink per run")
+  Rel(store, metrics, "Headline metrics at finalize")
   Rel(store, results, "Reads, writes")
   Rel(report, store, "Loads runs")
   Rel(report, metrics, "Full metrics")
@@ -178,7 +178,7 @@ C4Component
   Container_Boundary(child, "Backtest process") {
     Component(execute, "run.execute", "function", "Builds the BacktestNode config from the resolved spec and runs it")
     Component(node, "BacktestNode", "nautilus", "Streams declared inputs in chunks, from segment start minus warm-up to end")
-    Component(sink, "Output sink", "interface from results", "append equity, fills, positions, carry; finalize")
+    Component(sink, "Output sink", "interface from results", "append equity, fills, positions, carry; finalize writes the summary")
     Component(adapter, "Adapter", "the only nautilus Strategy", "Subscriptions, clock, warm-up gate, builds State, order actions to orders")
     Component(sampler, "Equity sampler", "nautilus Actor", "Mark-to-market equity at the valuation price, fixed grid")
     Component(venue, "Simulated venue", "nautilus built-ins", "Fee, fill, latency and margin models, liquidation")
@@ -236,12 +236,11 @@ C4Dynamic
   Rel(cli, spec, "Parse, expand, resolve, hash")
   Rel(cli, batch, "Resolved run specs")
   Rel(batch, preflight, "Check each run")
-  Rel(preflight, catalog, "Manifest: coverage, row counts")
-  Rel(batch, child, "Spawn, in parallel within the memory budget")
+  Rel(preflight, catalog, "Manifest: coverage, types")
+  Rel(batch, child, "Spawn, at most budget / per-run cap at once")
   Rel(child, catalog, "Stream the run's window")
-  Rel(child, results, "Write the run folder through the sink")
-  Rel(batch, store, "Index row on success; crash on failure")
-  Rel(store, results, "Headline metrics, index row")
+  Rel(child, results, "Write the run folder through the sink; summary last")
+  Rel(batch, store, "Sink per run; crash on any failure")
   UpdateRelStyle(preflight, catalog, $offsetX="-60", $offsetY="-40")
   UpdateRelStyle(batch, child, $offsetX="-20", $offsetY="130")
   UpdateRelStyle(cli, spec, $offsetX="-150", $offsetY="0")
@@ -259,7 +258,7 @@ C4Deployment
 
   Deployment_Node(ws, "Local machine", "Linux") {
     Deployment_Node(session, "User session", "systemd --user") {
-      Container(parent, "sbt2 parent process", "Python", "CLI, orchestration, index")
+      Container(parent, "sbt2 parent process", "Python", "CLI, orchestration")
       Container(notebook, "Notebook", "Jupyter")
       Deployment_Node(scope, "Transient scope, one per run", "systemd-run --user --scope, cgroup MemoryMax") {
         Container(child, "Backtest process", "Python + nautilus_trader 1.231.0")

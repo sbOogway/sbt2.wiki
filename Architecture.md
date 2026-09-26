@@ -11,7 +11,7 @@ Diagrams of everything on this page: [[C4 model]].
 | [[Data]] | raw files, the catalog, the manifest | `download` (network → raw), `ingest` (raw → catalog, the only catalog writer), `catalog` (coverage, row counts, fingerprints, notebook loaders) |
 | [[Spec]] | what to run and on which dates | parse and expand spec files, **resolve and hash**, splits, venue profiles |
 | [[Strategy]] | trading logic | plain-Python strategy, sizing, risk guards, reconciler, the one thin nautilus adapter |
-| [[Run]] | executing backtests | pre-flight checks, `execute` (one backtest in-process: the engine), `batch` (fresh processes, index rows) |
+| [[Run]] | executing backtests | pre-flight checks, `execute` (one backtest in-process: the engine), `batch` (fresh processes, memory caps) |
 | [[Results]] | stored runs | `RunOutput` and the output sink, the `ResultStore` interface and backend, metrics, reports and benchmarks |
 | [[CLI]] | nothing | thin commands over the above |
 
@@ -33,13 +33,13 @@ Each plug-in point defines its interface in its own package (`sources/base.py`, 
  spec file ──► spec: parse · expand · resolve · hash              │
                           │                                        │
                           ▼                                        ▼
-                  run: pre-flight (coverage, memory) ◄──── data: catalog reads
+                  run: pre-flight (coverage, types)  ◄──── data: catalog reads
                           │  one fresh process per run
                           ▼
                   run: execute ◄── strategy (plain Python + adapter)
                           │   ◄── venue profile + asset class carry module
                           ▼
-             results: output sink ──► runs/{run_id}/ ──► index row on success
+             results: output sink ──► runs/{run_id}/ ──► summary written last
                                                                         │
                                                                         ▼
                                                      results: metrics, reports, benchmarks
@@ -74,11 +74,11 @@ data/
 ├── raw/          downloads, one folder per source, the source's own file names kept
 ├── catalog/      nautilus ParquetDataCatalog + ingest manifest
 └── results/      default ResultStore backend
-    ├── runs/{run_id}/           one folder per run, written directly while it runs: equity, fills, positions, carry ledger, [orders] as parquet + the resolved run spec
-    └── index                    DuckDB: one row per run
+    ├── runs/{run_id}/           one folder per run, written directly while it runs: equity, fills, positions, carry ledger, [orders] as parquet + the resolved run spec + summary.parquet (written last)
+    └── index                    DuckDB view over runs/*/summary.parquet; nothing writes to it
 ```
 
-Config that defines backtests (splits, venue profiles, per-source known gaps) is versioned in the repo. All paths are configurable. `data/` is never committed.
+Config that defines backtests (splits, venue profiles, per-source known gaps) is versioned in the repo, as are the run settings (memory budget, per-run cap, chunk sizes). All paths are configurable. `data/` is never committed.
 
 ## Key concepts
 

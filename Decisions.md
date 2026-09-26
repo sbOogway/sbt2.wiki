@@ -19,7 +19,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Instrument specs are real, fail loudly on mismatch | v1 guessed specs. |
 | Bars built from trades at ingest | Consistent with the tick data; no second source. |
 | Direct-Arrow catalog writer | ~3× faster ingest. Safe thanks to the version pin and a round-trip test. |
-| Ingest manifest per (instrument, type, day) | One source for coverage, pre-flight row counts and a cheap data fingerprint, without scanning the catalog. |
+| Ingest manifest per (instrument, type, day) | One source for coverage and a cheap data fingerprint, without scanning the catalog. |
 | `data` module is the only catalog reader | Engine, runner, research and the CLI stopped reading the catalog each in their own way. |
 | Dated instrument-spec snapshots, pinned by ingest | Re-downloading a spec must not silently change old runs. |
 | Carry data in the catalog, read from the nautilus cache | Streams with the run and stays inside its window, like all other data. |
@@ -57,6 +57,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | `run.execute` writes through an output sink interface, straight into the run's folder; no staging | Streaming output without the engine knowing about storage. Staging and commit were more work than they're worth. |
 | Fresh process per run, never a reused worker | The cgroup memory cap applies per process, and no nautilus global state leaks between runs. |
 | Strategy pipeline: strategy → sizing → risk guards → reconciler → adapter | Only the thin adapter touches nautilus; all trading logic is pure and unit-testable. Avoids v1's god object. |
+| No memory estimate in pre-flight; the per-run cgroup cap is the only memory guard | The row-count estimate was a guess on top of the real guarantee. A run over the cap crashes the program like any other failure. Concurrency = budget ÷ per-run cap; chunk size is fixed per data type. |
 | Result identity = spec hash + git SHA + data fingerprint | The spec hash says what was asked; the rest says what actually ran. |
 | Equity valued at the asset class's valuation price | Mark-to-market needs one defined price; for perps that's the mark price. |
 
@@ -70,10 +71,10 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Store, metrics and reports are one `results` module | Metrics were a separate module only so the runner could avoid depending on analysis. Inside one module the problem disappears; metrics stay pure functions. |
 | Benchmark is strategy metadata, not in the run spec | It doesn't change the backtest, so it mustn't change the hash. |
 | Optional, per-strategy benchmarks | A single forced benchmark misleads for market-neutral strategies. |
-| `results` owns RunOutput and the output sink interface | `run` already depends on `results` for sinks and index rows, so no shared-types module is needed. |
+| `results` owns RunOutput and the output sink interface | `run` already depends on `results` for sinks, so no shared-types module is needed. |
 | `ResultStore` interface; parquet + DuckDB by default | The backend can be swapped later; DuckDB queries the parquet directly. |
-| Parent process writes the index | DuckDB allows a single writer. |
-| A failed run crashes the program; no retries or cleanup | Simple, and failures are never hidden. The failed run has no index row; any run can be deleted. |
+| Index is a DuckDB view over per-run `summary.parquet` files, written last by the sink | No single writer, no parent-side index step, nothing to keep in sync on delete. A run without a summary didn't finish. |
+| A failed run crashes the program; no retries or cleanup | Simple, and failures are never hidden. The failed run has no summary, so it isn't listed; any run can be deleted. |
 | Asset classes run separately, one settlement currency per account | Avoids FX conversion and mixed trading calendars. |
 
 ## Project

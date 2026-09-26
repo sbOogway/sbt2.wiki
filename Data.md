@@ -70,7 +70,6 @@ The manifest answers, without scanning the catalog:
 |---|---|
 | Is the data there for every trading day of a window? | [[Run]] coverage check, `sbt2 data status` |
 | Does each instrument's type match the run's asset class? | [[Run]] pre-flight |
-| How many rows will a run stream? | [[Run]] memory pre-flight |
 | Exactly which data did a run read? | the **data fingerprint** in provenance |
 
 ### Notebook loaders

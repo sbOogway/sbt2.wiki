@@ -15,5 +15,5 @@ Parked on purpose. Not forgotten.
 
 - Does `chunk_size` streaming handle `OrderBookDelta` + `TradeTick` correctly, including `F_LAST` batching across chunk boundaries? Planned as the first spike: stream a week of L2 for one symbol and measure peak memory.
 - Source-specific open items live on each source's page, e.g. [[Source Bybit]].
-- Does a per-run cgroup `MemoryMax` (e.g. via `systemd-run --user --scope`) work reliably for `run.batch`'s child processes? It applies per fresh process, which is why runs never reuse pool workers. Measure the startup cost of a fresh interpreter + nautilus import per run.
+- Does a per-run cgroup `MemoryMax` (e.g. via `systemd-run --user --scope`) work reliably for `run.batch`'s child processes? It applies per fresh process, which is why runs never reuse pool workers. It is the only memory guard (there's no pre-flight estimate). Measure the startup cost of a fresh interpreter + nautilus import per run, and pick default `memory.per_run` and chunk sizes from the L2 spike.
 - Is QuantStats compatible with Python 3.14 and current pandas?

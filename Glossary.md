@@ -28,6 +28,7 @@ Terms used across this wiki, grouped by topic.
 | **Output sink** | The interface `run.execute` writes its output to during a run. The results store hands one out per run, writing straight into the run's folder. See [[Results]]. |
 | **run_id** | A UUIDv7 (a unique id that sorts by creation time), new for every execution. Re-running a spec gives the same spec hash and a new run_id. |
 | **RunOutput** | The raw facts a run produced: equity, fills, positions, carry ledger, status, provenance. No metrics. |
+| **Summary / index** | A run's `summary.parquet` (headline metrics, identity, provenance), written last, so only finished runs have one. The index is a DuckDB view over all summaries. See [[Results]]. |
 | **Provenance** | What's needed to reproduce a run: spec hash, git SHA with a dirty flag, data fingerprint, seed, universe. |
 | **Dirty tree** | A git working tree with uncommitted changes, so the SHA doesn't describe the code that actually ran. |
 | **Data fingerprint** | A hash of the manifest entries a run read. Identifies exactly which data was used. |
@@ -110,5 +111,5 @@ Terms used across this wiki, grouped by topic.
 | **Actor** | A nautilus component that receives events but doesn't trade. |
 | **`SimulationModule`** | nautilus's hook for adding custom behaviour to a simulated venue. |
 | **Asset class** | A plug-in defining instrument type, calendar, annualization, carry module, margin defaults, valuation price and buy-and-hold convention. See [[Asset classes]]. |
-| **Pre-flight** | [[Run]]'s checks before a run starts: data coverage, instrument types and memory budget. |
-| **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. Used so an out-of-memory run dies alone. |
+| **Pre-flight** | [[Run]]'s checks before a run starts: data coverage and instrument types. No memory estimate; the per-run cap is the guard. |
+| **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. The per-run memory cap; a run over it is killed and the batch crashes with the error. |

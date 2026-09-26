@@ -6,9 +6,9 @@ Three parts:
 
 | Part | Job |
 |---|---|
-| `preflight` | Coverage and memory checks, before anything starts. |
+| `preflight` | Coverage and instrument checks, before anything starts. |
 | `execute` | **One backtest, in the current process** (the engine). Resolved spec + output sink in. Knows nothing of processes, batches or storage. |
-| `batch` | Fresh processes, memory caps, parallelism, index rows. |
+| `batch` | Fresh processes, memory caps, parallelism. |
 
 Tests call `execute` directly with a temp-folder sink; the CLI calls `batch`.
 
@@ -16,7 +16,8 @@ Tests call `execute` directly with a temp-folder sink; the CLI calls `batch`.
 
 1. **Coverage check** via [[Data]]: every instrument must have every declared data type on every trading day of the asset class's calendar in `[start − warm-up, end)`. Days on the source's **known-gaps list** (see [[Data sources]]) are allowed and recorded in provenance. Any other missing day fails the run *before* it starts, with a clear message.
 2. **Instrument check:** every instrument's type must match the run's asset class.
-3. **Memory pre-flight:** estimate peak memory from the manifest's row counts, refuse the run if it's over budget, and choose the streaming chunk size.
+
+There is no memory estimate. The per-run cap in `batch` is the only memory guard; see *Memory safety* below.
 
 ## execute
 
@@ -43,16 +44,22 @@ A small nautilus Actor, separate from the strategy adapter, that records **mark-
 
 ### Memory safety
 
-L2 data is **never** bulk-loaded; it's always streamed from the catalog. Streaming bounds the input, strategy state is bounded, and output goes to the sink as it's produced rather than being held for the whole run. The outer bounds are `preflight`'s budget and `batch`'s per-process cap.
+L2 data is **never** bulk-loaded; it's always streamed from the catalog. Streaming bounds the input, strategy state is bounded, and output goes to the sink as it's produced rather than being held for the whole run. The outer bound is `batch`'s per-process cap: a run that exceeds it is killed, and the program crashes like on any other failure.
+
+The streaming **chunk size** is fixed per data type in the run settings (see below), not estimated per run.
 
 ## batch
 
 1. **preflight** for every run.
 2. **Execute** each run in a **fresh process** (never a reused pool worker) with a hard memory cap (a cgroup `MemoryMax`, e.g. via `systemd-run --user --scope`). A fresh process is needed for the cap to apply, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. The child writes through a sink from the `ResultStore` straight into `runs/{run_id}/`.
-3. **Index.** When a run finishes, the parent computes its headline metrics and writes its index row.
-4. **On any failure, the program crashes.** If a run fails for any reason (strategy error, data error, out of memory), `batch` stops the other runs and exits with the error, naming the failed run and its folder. No retries, no cleanup. A failed run has no index row, so it doesn't show up in `sbt2 runs list`; its partial folder stays on disk for inspection until you delete it.
+3. **Finish.** The child's sink computes the headline metrics and writes the run's summary last (see [[Results]]); the run then shows in `sbt2 runs list`. The parent writes nothing to the store.
+4. **On any failure, the program crashes.** If a run fails for any reason (strategy error, data error, out of memory), `batch` stops the other runs and exits with the error, naming the failed run and its folder. No retries, no cleanup. A failed run has no summary, so it doesn't show up in `sbt2 runs list`; its partial folder stays on disk for inspection until you delete it.
 
-A batch is any list of run specs: segments, parameters, symbols or strategies. Runs execute in parallel, one fresh process each, with **concurrency bounded by the memory budget**. Each child writes only its own run folder; the parent writes the index.
+A batch is any list of run specs: segments, parameters, symbols or strategies. Runs execute in parallel, one fresh process each, at most **`memory.budget ÷ memory.per_run`** at a time. Each child writes only its own run folder.
+
+### Run settings
+
+Machine settings that never change results, so they're not in the run spec: `memory.budget` (total for a batch), `memory.per_run` (the cgroup cap of each child) and the chunk size per data type. They live in versioned config with sensible defaults.
 
 ## Provenance
 
@@ -67,4 +74,4 @@ The **result identity** is `(spec hash, git SHA, data fingerprint)`. See [[Resul
 
 ## Errors
 
-Typed errors: missing data, instrument/asset-class mismatch, over budget, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` stops the whole program with that error. Nothing here prints; it logs.
+Typed errors: missing data, instrument/asset-class mismatch, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` stops the whole program with that error. Nothing here prints; it logs.

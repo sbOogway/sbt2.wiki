@@ -11,25 +11,24 @@ The **output sink** is an interface: `append_equity`, `append_fill`, `append_pos
 ## store
 
 A `ResultStore` **interface**, so the backend can be swapped without touching other code. It covers:
-- **sinks** for new runs;
-- **index rows** for finished runs (headline metrics included);
+- **sinks** for new runs; a sink's `finalize` computes the headline metrics and writes the run's **summary** last;
 - **queries** (list, load a run's equity, fills, positions, carry ledger) and **delete**.
 
 **Default backend:**
-- `data/results/runs/{run_id}/` as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a **DuckDB** index with one row per run.
+- `data/results/runs/{run_id}/` as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a one-row `summary.parquet`.
 - A running backtest writes directly into `runs/{run_id}/`. There is no staging area.
-- The index row holds the run_id, spec hash, strategy, parameters, universe, split and segment, git SHA, data fingerprint, and headline metrics.
-- The **parent process writes the index**, because DuckDB allows only one writer.
+- The summary holds the run_id, spec hash, strategy, parameters, universe, split and segment, git SHA, data fingerprint, and headline metrics. It is written **last**, so only a finished run has one.
+- The **index** is a DuckDB **view** over `runs/*/summary.parquet`, not a table. Nothing writes to it: there's no single-writer rule, no parent-side index step, and nothing to keep in sync. Deleting a run means removing its folder.
 
 Rules:
-- **A failed run crashes the program** (see [[Run]]). It gets no index row, so it isn't listed; its partial folder stays until deleted. Any run can be deleted.
+- **A failed run crashes the program** (see [[Run]]). It has no summary, so it isn't listed; its partial folder stays until deleted. Any run can be deleted.
 - **Result identity** is `(spec hash, git SHA, data fingerprint)`. The spec hash alone says what was asked for, not which code or data ran. `sbt2 runs list` groups by result identity, so reruns of an identical backtest show together and runs that only share a spec hash don't.
 - Cross-sectional runs record their universe and carry a **survivorship warning** when the data source can't provide delisted instruments.
 - The store covers results only. The catalog uses nautilus's own storage layer, and raw downloads stay local files.
 
 ## metrics
 
-**Pure formulas.** Equity, fills, positions and a calendar in; numbers out. No I/O. Used by `store` for the headline metrics in the index row and by `report` for the full set.
+**Pure formulas.** Equity, fills, positions and a calendar in; numbers out. No I/O. Used by the sink's `finalize` for the headline metrics in the summary and by `report` for the full set.
 
 - Built on **mark-to-market equity** from the equity sampler, never realized PnL alone.
 - Computed over the **segment's dates only**. Warm-up is excluded.
@@ -44,7 +43,7 @@ Rules:
 | Exposure | gross and net leverage over time, time in market |
 | Per instrument | the same numbers, split by symbol |
 
-**Headline metrics** (stored in the index): net return, annualized return, Sharpe, max drawdown, trade count, total fees, total carry.
+**Headline metrics** (stored in the summary): net return, annualized return, Sharpe, max drawdown, trade count, total fees, total carry.
 
 ## report
 
