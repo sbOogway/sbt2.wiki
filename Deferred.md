@@ -17,3 +17,6 @@ Parked on purpose. Not forgotten.
 - Source-specific open items live on each source's page, e.g. [[Source Bybit]].
 - Does a per-run cgroup `MemoryMax` (e.g. via `systemd-run --user --scope`) work reliably for `run.batch`'s child processes? It applies per fresh process, which is why runs never reuse pool workers. It is the only memory guard (there's no pre-flight estimate). Measure the startup cost of a fresh interpreter + nautilus import per run, and pick default `memory.per_run` and chunk sizes from the L2 spike.
 - Is QuantStats compatible with Python 3.14 and current pandas?
+- Does `PortfolioConfig(use_mark_prices=True)` value positions from `MarkPriceUpdate` in a backtest as expected? Check against a hand computation in the first golden run.
+- Do brackets and `modify_order` on the simulated venue behave as the reconciler assumes, including partial fills of the entry?
+- Watch for `snapshot_interval_ms` support in the Python runtime; when it lands, remove the equity sampler.

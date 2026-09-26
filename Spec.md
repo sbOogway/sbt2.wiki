@@ -4,6 +4,8 @@
 
 `spec.load(path, overrides) → list[ResolvedRunSpec]`: parse → expand → resolve → validate → hash.
 
+A resolved run spec **is a nautilus `BacktestRunConfig`** plus the few fields nautilus has no place for (split, segment, strategy import path). sbt2 has no config model of its own to translate into nautilus's.
+
 ## Run spec
 
 A run spec is **the complete description of one backtest: everything needed to run it, and nothing else.**
@@ -41,20 +43,24 @@ stop_pct = 0.02
 
 ## Resolve and hash
 
-Resolving replaces every name with its contents:
-- venue profile → its values, including the **venue** and the **asset class** it names;
+Resolving replaces every name with its contents and builds the nautilus config directly:
+- venue profile → a `BacktestVenueConfig`, plus the **asset class** it names;
 - symbol + venue → nautilus `InstrumentId` (e.g. `BTCUSDT` on `BYBIT` → `BTCUSDT-LINEAR.BYBIT`);
-- split name → dates;
-- parameters → defaults filled in and validated against the strategy;
-- warm-up → from the strategy's `warmup(params)`.
+- split name → dates, which become the `BacktestRunConfig` `start` / `end`;
+- warm-up → from the strategy's `warmup(params)`; the data configs' `start_time` is the segment start minus warm-up;
+- declared inputs → one `BacktestDataConfig` per data type;
+- parameters → defaults filled in and validated against the strategy, then placed in the adapter's `ImportableStrategyConfig`;
+- risk guards → a `RiskEngineConfig` (see [[Strategy]]).
 
 Spec imports the strategy here **for metadata only** (parameter schema, defaults, warm-up). The **resolved** run spec is hashed, so the same hash always means the same backtest, even if someone edits a split or a venue profile.
+
+The hash is SHA-256 over the config's own JSON (`config.json()`), with the machine-only fields removed first: catalog path and `chunk_size`. Nautilus's built-in `config.id` hashes the full JSON, including those fields, so it can't be used as is.
 
 Unknown or mistyped strategy parameters fail **before** anything runs, with a message listing the valid ones. Strategies are referenced by import path, so there's no registry to maintain and names can't silently collide. v1 had a duplicate registry key that made one strategy unreachable.
 
 ## Venue profiles
 
-A named venue profile in versioned config names the **venue** (e.g. `BYBIT`) and the **asset class** of the run, and selects nautilus built-ins:
+A named venue profile in versioned config is **a `BacktestVenueConfig` written in TOML**, in nautilus's own schema, plus one sbt2 key: `asset_class`. Nautilus parses it and rejects unknown fields, so sbt2 has no venue schema or validation of its own. It selects nautilus built-ins:
 
 | Concern | Nautilus built-in |
 |---|---|
@@ -65,7 +71,7 @@ A named venue profile in versioned config names the **venue** (e.g. `BYBIT`) and
 | Liquidation | venue config, where the asset class has it |
 | Account | account type, settlement currency, netting or hedging, leverage, starting balance |
 
-Spec resolves the profile into values; [[Run]] builds the nautilus venue from them. The asset class's **carry module** (e.g. funding) is added to the venue; see [[Asset classes]].
+Spec parses the profile into the nautilus config; [[Run]] passes it straight to `BacktestNode`. The asset class's **carry module** (e.g. funding) is added to the venue; see [[Asset classes]].
 
 Rules carried over from v1's mistakes:
 - Slippage is **never** folded into fees.

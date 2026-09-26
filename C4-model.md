@@ -169,26 +169,27 @@ C4Component
 
 ## 3c. Components: backtest process
 
-One backtest in one process. Only the adapter, the equity sampler and the carry module touch nautilus; the strategy pipeline is plain Python. See [[Strategy]] and [[Run]].
+One backtest in one process. Only the adapter, the equity sampler, the carry module and the risk guards (through the trading state) touch nautilus; the strategy pipeline is plain Python. See [[Strategy]] and [[Run]].
 
 ```mermaid
 C4Component
   title Components: backtest process (one run)
 
   Container_Boundary(child, "Backtest process") {
-    Component(execute, "run.execute", "function", "Builds the BacktestNode config from the resolved spec and runs it")
+    Component(execute, "run.execute", "function", "Runs the resolved BacktestRunConfig on a BacktestNode")
     Component(node, "BacktestNode", "nautilus", "Streams declared inputs in chunks, from segment start minus warm-up to end")
-    Component(sink, "Output sink", "interface from results", "append equity, fills, positions, carry; finalize writes the summary")
+    Component(sink, "Output sink", "interface from results", "append equity, carry; nautilus reports at the end; finalize writes the summary")
     Component(adapter, "Adapter", "the only nautilus Strategy", "Subscriptions, clock, warm-up gate, builds State, order actions to orders")
-    Component(sampler, "Equity sampler", "nautilus Actor", "Mark-to-market equity at the valuation price, fixed grid")
-    Component(venue, "Simulated venue", "nautilus built-ins", "Fee, fill, latency and margin models, liquidation")
+    Component(sampler, "Equity sampler", "nautilus Actor", "Reads mark-to-market equity from the nautilus portfolio, fixed grid")
+    Component(venue, "Simulated venue", "nautilus built-ins", "Fee, fill, latency and margin models, liquidation, bracket orders")
+    Component(riskengine, "RiskEngine", "nautilus", "Order limits, trading state (kill switch)")
     Component(carry, "Carry module", "SimulationModule from assets/*", "e.g. funding: charges the balance, writes the carry ledger")
 
     Boundary(pipeline, "Strategy pipeline", "plain Python, no nautilus engine") {
       Component(strategy, "Strategy", "plain Python, from strategies/", "decide(state) to intents, optional on_fill")
       Component(sizing, "Sizing", "pure", "Intents to sized targets")
       Component(reconciler, "Reconciler", "pure", "Targets, real position, working orders to order actions")
-      Component(risk, "Risk guards", "pure", "Veto, cap or flatten targets")
+      Component(risk, "Risk guards", "pure", "Drawdown and exposure caps; trip the trading state")
     }
   }
 
@@ -202,13 +203,14 @@ C4Component
   Rel(strategy, sizing, "Intents")
   Rel(sizing, risk, "Targets")
   Rel(risk, reconciler, "Allowed targets")
-  Rel(reconciler, adapter, "Place, cancel, replace")
-  Rel(adapter, venue, "Orders")
+  Rel(reconciler, adapter, "Place, modify, cancel")
+  Rel(adapter, riskengine, "Orders, brackets")
+  Rel(riskengine, venue, "Allowed orders")
   Rel(carry, venue, "Adjusts balance")
-  Rel(sampler, venue, "Reads account")
+  Rel(sampler, venue, "Reads portfolio equity")
   Rel(sampler, sink, "Equity samples")
   Rel(carry, sink, "Carry ledger")
-  Rel(execute, sink, "Fills, positions, finalize")
+  Rel(execute, sink, "Fills, positions, account reports; finalize")
   Rel(sink, runfolder, "Writes parquet")
 
   UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="1")

@@ -10,7 +10,7 @@ The framework core never assumes a particular asset class. Anything that differs
 | Carry module | [[Run]] (added to the venue) | funding |
 | Margin and liquidation defaults | venue profiles ([[Spec]]) | leveraged margin, liquidation on |
 | Reference prices needed | [[Data]] (download), carry module | mark price |
-| Valuation price | [[Run]] equity sampler (mark-to-market) | mark price |
+| Valuation price | [[Run]]: nautilus portfolio valuation (`PortfolioConfig.use_mark_prices`), read by the equity sampler | mark price |
 | Buy-and-hold convention | [[Results]] benchmarks | perp price, no funding, entry fee only |
 
 One run uses one asset class and one settlement currency. The run's asset class is named by its **venue profile** (see [[Spec]]); pre-flight checks every instrument's type against it. Different asset classes run as **separate backtests**, never mixed in one account.

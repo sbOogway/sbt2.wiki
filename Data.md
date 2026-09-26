@@ -14,7 +14,7 @@ A source can provide any of:
 |---|---|
 | Trades | trade-driven strategies, bars |
 | L2 order book | book strategies, realistic fills |
-| Instrument specs | real tick size, precision, margin. Saved as **dated snapshots**, never overwritten. |
+| Instrument specs | real tick size, precision, margin. Fetched with nautilus's instrument provider for the source where one exists. Saved as **dated snapshots**, never overwritten. |
 | Carry data (e.g. funding rates) | the asset class's carry module |
 | Reference prices (e.g. mark price) | carry and margin |
 
@@ -29,10 +29,10 @@ A source can provide any of:
 
 | Output | From | Notes |
 |---|---|---|
-| Instruments | a pinned, dated instrument-spec snapshot | The asset class's nautilus instrument type (e.g. `CryptoPerpetual`). **Fails loudly** if the data doesn't fit the spec. |
+| Instruments | a pinned, dated instrument-spec snapshot | Already a nautilus instrument of the asset class's type (e.g. `CryptoPerpetual`) when the source has a nautilus instrument provider. **Fails loudly** if the data doesn't fit the spec. |
 | `OrderBookDelta` | L2 files | Streamed, never loaded whole. |
 | `TradeTick` | trade files | Sorted, with exact nanosecond timestamps. |
-| Bars | trades | Aggregated at ingest (e.g. 1m), used for bar strategies and benchmarks. |
+| Bars | trades | Aggregated at ingest (e.g. 1m) by feeding trades to **nautilus's own bar aggregators**, so interval edges and close timestamps follow nautilus's rules exactly. Used for bar strategies and benchmarks. |
 | Carry and reference data | carry files | e.g. `FundingRateUpdate`, `MarkPriceUpdate`. Streamed with the run like any other data; the carry module reads the latest values from the nautilus cache. |
 | **Manifest** | everything above | One entry per (instrument, data type, day): raw checksum, row count, ingest version, spec snapshot. |
 

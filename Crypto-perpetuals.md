@@ -13,7 +13,7 @@ The first [[asset class|Asset classes]]. First data source: [[Source Bybit]] (li
 | Liquidation | venue config `liquidation_enabled`, `liquidation_trigger_ratio`, `liquidation_cancel_open_orders` |
 | Carry | the funding module (below) |
 | Reference prices | mark price |
-| Valuation price | mark price, for mark-to-market equity |
+| Valuation price | mark price, for mark-to-market equity: `PortfolioConfig(use_mark_prices=True)`, fed by `MarkPriceUpdate` from the catalog |
 | Buy-and-hold convention | the **perp's own price series** held with no funding, paying only the entry taker fee. Behaves like spot without needing spot data. |
 
 ## Funding module

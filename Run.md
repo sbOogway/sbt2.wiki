@@ -21,13 +21,9 @@ There is no memory estimate. The per-run cap in `batch` is the only memory guard
 
 ## execute
 
-1. **Build the nautilus config.** Nautilus's high-level `BacktestNode`:
-   - the venue from the resolved venue profile (see [[Spec]]) + the asset class's carry module,
-   - catalog data configs for the strategy's **declared inputs only**, over `[segment start − warm-up, segment end)`,
-   - the adapter hosting the strategy pipeline (see [[Strategy]]),
-   - the equity sampler.
-2. **Run**, with data streamed from the catalog in chunks.
-3. **Write the output through the sink** as it's produced: equity samples, fills, positions, carry-ledger rows, then finalize. No metrics are computed here. The sink interface lives in [[Results]]; `execute` never knows where it writes.
+1. **Take the `BacktestRunConfig`** from the resolved spec (see [[Spec]]). It already holds the venue, the asset class's carry module, data configs for the strategy's **declared inputs only** over `[segment start − warm-up, segment end)`, the adapter hosting the strategy pipeline (see [[Strategy]]), the equity sampler and the risk engine config. `execute` adds only the machine settings: catalog path and `chunk_size`.
+2. **Run** it with nautilus's high-level `BacktestNode`, streaming data from the catalog in chunks.
+3. **Write the output through the sink.** Equity samples and carry-ledger rows go to the sink as they're produced. At the end, nautilus's own reports (`generate_fills_report`, `generate_positions_report`, `generate_account_report`, and optionally `generate_orders_report`) go to the sink, then finalize. No metrics are computed here. The sink interface lives in [[Results]]; `execute` never knows where it writes.
 
 ### Rules
 
@@ -37,14 +33,15 @@ There is no memory estimate. The per-run cap in `batch` is the only memory guard
 
 ### Equity sampler
 
-A small nautilus Actor, separate from the strategy adapter, that records **mark-to-market equity** (balance plus unrealized PnL) at a fixed interval. The interval is part of the run spec: **1h by default**, finer for strategies like L2 market making.
+A small nautilus Actor, separate from the strategy adapter, that reads **mark-to-market equity** (balance plus unrealized PnL) from the nautilus portfolio at a fixed interval. The interval is part of the run spec: **1h by default**, finer for strategies like L2 market making.
 
-- Open positions are valued at the asset class's **valuation price** (e.g. mark price for perps; see [[Asset classes]]).
+- Open positions are valued by **nautilus's portfolio** at the asset class's **valuation price**. For mark price (perps) the asset class sets `PortfolioConfig(use_mark_prices=True)`, so the sampler does no valuation itself (see [[Asset classes]]).
+- Nautilus's `PortfolioConfig.snapshot_interval_ms` emits these snapshots natively, but in 1.231 only the Rust runtime honours it; the Python `BacktestEngine` ignores it. Once it works in Python, the sampler is dropped.
 - The grid is aligned to the segment start. Nothing is sampled during warm-up.
 
 ### Memory safety
 
-L2 data is **never** bulk-loaded; it's always streamed from the catalog. Streaming bounds the input, strategy state is bounded, and output goes to the sink as it's produced rather than being held for the whole run. The outer bound is `batch`'s per-process cap: a run that exceeds it is killed, and the program crashes like on any other failure.
+L2 data is **never** bulk-loaded; it's always streamed from the catalog. Streaming bounds the input, strategy state is bounded, and equity and carry go to the sink as they're produced. Fills, positions and orders are held by nautilus's cache anyway and are taken from its reports at the end. The outer bound is `batch`'s per-process cap: a run that exceeds it is killed, and the program crashes like on any other failure.
 
 The streaming **chunk size** is fixed per data type in the run settings (see below), not estimated per run.
 

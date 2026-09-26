@@ -6,7 +6,7 @@
 
 **RunOutput**: equity series (from the equity sampler), fills, positions, the carry ledger, optionally orders, the run status, the resolved spec and provenance.
 
-The **output sink** is an interface: `append_equity`, `append_fill`, `append_position`, `append_carry`, `finalize`. `run.execute` writes to it during the run and never knows where the data goes. The store hands out a sink for each run; the default one writes parquet straight into the run's folder.
+The **output sink** is an interface: `append_equity` and `append_carry` during the run, `write_reports` at the end with nautilus's own fills, positions, account and (optionally) orders reports, then `finalize`. `run.execute` writes to it and never knows where the data goes. The fill and position tables keep nautilus's report columns; sbt2 doesn't define its own. The store hands out a sink for each run; the default one writes parquet straight into the run's folder.
 
 ## store
 
@@ -33,7 +33,7 @@ Rules:
 - Built on **mark-to-market equity** from the equity sampler, never realized PnL alone.
 - Computed over the **segment's dates only**. Warm-up is excluded.
 - **Annualization comes from the asset class's calendar.**
-- Nautilus's statistic classes can be reused as formulas, fed with our mark-to-market returns rather than its defaults (252-day annualization, realized-PnL returns).
+- Nautilus's `PortfolioAnalyzer` and its statistic classes are the formulas wherever nautilus has one, fed with our mark-to-market returns (`add_return`) instead of its defaults (252-day annualization, realized-PnL returns). sbt2 writes a formula only where nautilus has none: the cost waterfall, exposure and per-instrument splits.
 
 | Group | Metrics |
 |---|---|

@@ -17,7 +17,8 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Separate `download` and `ingest` parts of `data`, which never import each other | Network and parsing fail differently. Raw files make ingestion offline and repeatable. |
 | Streaming L2 conversion, never whole-day loads | Memory safety; nautilus's own loaders load whole days into pandas. |
 | Instrument specs are real, fail loudly on mismatch | v1 guessed specs. |
-| Bars built from trades at ingest | Consistent with the tick data; no second source. |
+| Bars built from trades at ingest, with nautilus's own bar aggregators | Consistent with the tick data; no second source. Nautilus's aggregators mean no hand-written resampling and the same interval rules as nautilus's runtime bars. |
+| Instrument specs from nautilus's instrument provider where the source has one | No hand-written mapping to nautilus instruments. The Bybit provider needs no keys, but its fees and margin are placeholders, so the source overwrites them. |
 | Direct-Arrow catalog writer | ~3× faster ingest. Safe thanks to the version pin and a round-trip test. |
 | Ingest manifest per (instrument, type, day) | One source for coverage and a cheap data fingerprint, without scanning the catalog. |
 | `data` module is the only catalog reader | Engine, runner, research and the CLI stopped reading the catalog each in their own way. |
@@ -38,8 +39,9 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Splits are global | Comparable across universes. Editing a split changes the resolved-spec hash, so old results stay distinguishable. |
 | Warm-up declared by the strategy from its params | Warm-up follows the parameters; it can't be forgotten in the spec. |
 | `TargetPosition` carries execution style and stop-loss / take-profit | Real resting orders; v1 emulated stops at the bar close. |
-| Adapter reconciles by cancel-replace | One explicit rule for in-flight orders. |
-| Risk guards live in the adapter, configured per run | Reusable across strategies; strategies stay signal + sizing. |
+| Reconciler modifies orders when only price or size changed, otherwise cancels and places | One explicit rule for in-flight orders; `modify_order` keeps queue logic and order ids in nautilus. |
+| Stop-loss / take-profit are nautilus brackets | Nautilus links entry and exits (OTO/OCO) and cancels the other exit; no order linking in sbt2. |
+| Risk: nautilus `RiskEngine` and trading state, plus drawdown and exposure guards | Order limits and the kill switch already exist in nautilus. Only what it lacks is custom, and it acts through the trading state. |
 | Strategy parts: inputs, clock, signal, sizing, risk | Confirmed structure. |
 | Declared inputs drive fills | Bar strategies never load L2; L2 strategies fill against the book. |
 | Plain-Python strategies, decoupling level A | Testable without the engine, and live-ready. Nautilus data types stay usable, because converting every L2 event would be too slow. |
@@ -60,14 +62,19 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | No memory estimate in pre-flight; the per-run cgroup cap is the only memory guard | The row-count estimate was a guess on top of the real guarantee. A run over the cap crashes the program like any other failure. Concurrency = budget ÷ per-run cap; chunk size is fixed per data type. |
 | Result identity = spec hash + git SHA + data fingerprint | The spec hash says what was asked; the rest says what actually ran. |
 | Equity valued at the asset class's valuation price | Mark-to-market needs one defined price; for perps that's the mark price. |
+| Valuation done by nautilus's portfolio (`use_mark_prices`) | The sampler only reads equity. It goes away once `snapshot_interval_ms` works in the Python runtime. |
+| Resolved run spec is a nautilus `BacktestRunConfig` | No second config model to maintain and translate; `run.execute` just runs it. Hashed over its JSON minus machine-only fields. |
+| Venue profiles are `BacktestVenueConfig` in TOML, plus `asset_class` | Nautilus parses and validates them; no venue schema in sbt2. |
+| Fills, positions and account come from nautilus's reports | Nautilus already builds these tables; the sink stores them as they are. Only equity and carry stream. |
 
 ## Analysis
 
 | Decision | Why |
 |---|---|
-| Mark-to-market equity from a separate sampler Actor, 1h by default, configurable | Realized-PnL-only metrics hide drawdowns; L2 strategies need a finer grid. |
+| Mark-to-market equity read by a separate sampler Actor, 1h by default, configurable | Realized-PnL-only metrics hide drawdowns; L2 strategies need a finer grid. |
 | Annualization from the asset class's calendar | v1 hard-coded 252 days for a 24/7 market. |
 | QuantStats-style tearsheets, on demand | The preferred report format; avoids piles of HTML from batches. |
+| Metrics use nautilus's `PortfolioAnalyzer` statistics where they exist | Fewer formulas to write and test; fed mark-to-market returns and the asset class's annualization. |
 | Store, metrics and reports are one `results` module | Metrics were a separate module only so the runner could avoid depending on analysis. Inside one module the problem disappears; metrics stay pure functions. |
 | Benchmark is strategy metadata, not in the run spec | It doesn't change the backtest, so it mustn't change the hash. |
 | Optional, per-strategy benchmarks | A single forced benchmark misleads for market-neutral strategies. |
