@@ -31,7 +31,7 @@ Terms used across this wiki, grouped by topic.
 | **Summary / index** | A run's `summary.parquet` (headline metrics, identity, provenance), written last, so only finished runs have one. The index is a DuckDB view over all summaries. See [[Results]]. |
 | **Provenance** | What's needed to reproduce a run: spec hash, git SHA with a dirty flag, data fingerprint, seed, universe. |
 | **Dirty tree** | A git working tree with uncommitted changes, so the SHA doesn't describe the code that actually ran. |
-| **Data fingerprint** | A hash of the manifest entries a run read. Identifies exactly which data was used. |
+| **Data fingerprint** | A hash of the names and sizes of the catalog files in a run's window, plus its instruments. Identifies exactly which data was used. |
 | **Golden run** | A fixed spec whose results are stored; tests check it keeps producing the same numbers. See [[Quality]]. |
 
 ## Data
@@ -40,7 +40,6 @@ Terms used across this wiki, grouped by topic.
 |---|---|
 | **Data source / source adapter** | A plug-in that knows how to fetch and parse one provider's raw data. See [[Data sources]]. |
 | **Catalog** | nautilus's `ParquetDataCatalog`: nautilus data types stored as parquet files. Written only by ingest, in [[Data]]. |
-| **Manifest** | Ingest's record per (instrument, data type, day): raw checksum, row count, ingest version, instrument-spec snapshot. See [[Data]]. |
 | **Instrument spec** | An exchange's definition of an instrument: tick size, precision, lot size, margin, fees. Kept as dated **snapshots**. |
 | **Tick size / price precision** | The smallest price step, and the number of decimals prices are written with. |
 | **L1 / L2 / L3** | Order-book depth. L1 is best bid/ask only; **L2** is every price level with its total size; L3 is every individual order. |

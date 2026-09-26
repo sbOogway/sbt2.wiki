@@ -14,7 +14,7 @@ Tests call `execute` directly with a temp-folder sink; the CLI calls `batch`.
 
 ## preflight
 
-1. **Coverage check** via [[Data]]: every instrument must have every declared data type on every trading day of the asset class's calendar in `[start − warm-up, end)`. Days on the source's **known-gaps list** (see [[Data sources]]) are allowed and recorded in provenance. Any other missing day fails the run *before* it starts, with a clear message.
+1. **Coverage check** via [[Data]], answered by nautilus's catalog from its file names: every instrument must have every declared data type on every trading day of the asset class's calendar in `[start − warm-up, end)`. Days on the source's **known-gaps list** (see [[Data sources]]) are allowed and recorded in provenance. Any other missing day fails the run *before* it starts, with a clear message.
 2. **Instrument check:** every instrument's type must match the run's asset class.
 
 There is no memory estimate. The per-run cap in `batch` is the only memory guard; see *Memory safety* below.
@@ -64,7 +64,7 @@ Every run records:
 - **run_id**: a UUIDv7, unique per execution and time-sortable
 - **spec hash** of the resolved spec
 - the **git SHA** of the repo (framework and strategies live in it together), with a dirty-tree flag
-- a **data fingerprint** from the manifest entries the run read, plus any known-gap days it skipped
+- a **data fingerprint** from the catalog files in the run's window and its instruments (see [[Data]]), plus any known-gap days it skipped
 - the settlement currency, the seed and the universe of instruments
 
 The **result identity** is `(spec hash, git SHA, data fingerprint)`. See [[Results]].

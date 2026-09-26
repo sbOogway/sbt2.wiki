@@ -19,4 +19,5 @@ Parked on purpose. Not forgotten.
 - Is QuantStats compatible with Python 3.14 and current pandas?
 - Does `PortfolioConfig(use_mark_prices=True)` value positions from `MarkPriceUpdate` in a backtest as expected? Check against a hand computation in the first golden run.
 - Do brackets and `modify_order` on the simulated venue behave as the reconciler assumes, including partial fills of the entry?
+- Can nautilus read a day file with zero rows (e.g. a day without trades) named with the day's bounds? If not, such days go on the known-gaps list.
 - Watch for `snapshot_interval_ms` support in the Python runtime; when it lands, remove the equity sampler.

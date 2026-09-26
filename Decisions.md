@@ -20,7 +20,8 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Bars built from trades at ingest, with nautilus's own bar aggregators | Consistent with the tick data; no second source. Nautilus's aggregators mean no hand-written resampling and the same interval rules as nautilus's runtime bars. |
 | Instrument specs from nautilus's instrument provider where the source has one | No hand-written mapping to nautilus instruments. The Bybit provider needs no keys, but its fees and margin are placeholders, so the source overwrites them. |
 | Direct-Arrow catalog writer | ~3× faster ingest. Safe thanks to the version pin and a round-trip test. |
-| Ingest manifest per (instrument, type, day) | One source for coverage and a cheap data fingerprint, without scanning the catalog. |
+| No manifest: coverage, instrument types and fingerprints come from nautilus's catalog | Less code and no second record to keep in sync. Nautilus derives coverage from file names without reading data. |
+| Catalog files named with whole-day bounds | Nautilus's coverage query then shows a missing day as an exact gap, instead of tiny gaps between each day's last and first timestamp. |
 | `data` module is the only catalog reader | Engine, runner, research and the CLI stopped reading the catalog each in their own way. |
 | Dated instrument-spec snapshots, pinned by ingest | Re-downloading a spec must not silently change old runs. |
 | Carry data in the catalog, read from the nautilus cache | Streams with the run and stays inside its window, like all other data. |

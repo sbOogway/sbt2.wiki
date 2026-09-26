@@ -1,6 +1,6 @@
 # Data
 
-**Raw files, the catalog and the manifest.** Three parts, one pipeline: `download` (network → raw files), `ingest` (raw files → catalog + manifest) and `catalog` (the read side). `download` and `ingest` never import each other.
+**Raw files and the catalog.** Three parts, one pipeline: `download` (network → raw files), `ingest` (raw files → catalog) and `catalog` (the read side). `download` and `ingest` never import each other.
 
 ## download
 
@@ -25,7 +25,7 @@ A source can provide any of:
 
 ## ingest
 
-**Raw files in, nautilus catalog + manifest out. No network.** The only module that writes to the catalog.
+**Raw files in, nautilus catalog out. No network.** The only module that writes to the catalog.
 
 | Output | From | Notes |
 |---|---|---|
@@ -34,7 +34,6 @@ A source can provide any of:
 | `TradeTick` | trade files | Sorted, with exact nanosecond timestamps. |
 | Bars | trades | Aggregated at ingest (e.g. 1m) by feeding trades to **nautilus's own bar aggregators**, so interval edges and close timestamps follow nautilus's rules exactly. Used for bar strategies and benchmarks. |
 | Carry and reference data | carry files | e.g. `FundingRateUpdate`, `MarkPriceUpdate`. Streamed with the run like any other data; the carry module reads the latest values from the nautilus cache. |
-| **Manifest** | everything above | One entry per (instrument, data type, day): raw checksum, row count, ingest version, spec snapshot. |
 
 Each source adapter supplies the **parsers** that turn its raw format into these types. Format-specific rules (timestamps, snapshot handling, quirks) live on the source's page under [[Data sources]].
 
@@ -48,12 +47,13 @@ Each source adapter supplies the **parsers** that turn its raw format into these
 
 ### Instrument-spec snapshots
 
-Every spec fetch is kept with its date. Ingest records which snapshot it used in the manifest. If a newer snapshot differs from the one the catalog was built with, ingest **fails loudly** unless a re-ingest is requested, so old runs stay reproducible.
+Every spec fetch is kept with its date. Ingest writes the snapshot it used into the catalog as the nautilus instrument, with `ts_init` set to the snapshot date, so **the catalog's instrument is the record** of which snapshot was used. If a newer snapshot differs from the instrument in the catalog, ingest **fails loudly** unless a re-ingest is requested, so old runs stay reproducible.
 
 ### Writing
 
 - **Direct to Arrow.** This is about 3× faster than the public `write_data` path (~0.3M deltas/s), at the cost of relying on nautilus internals. Safeguards: the nautilus version is pinned, and a test writes the same data both ways and checks that reading back through the catalog gives identical results.
-- **Day-atomic.** A day's chunks are written to a staging area and moved in only when the day is complete. A crash never leaves a partial day, and re-runs skip complete days.
+- **One file per (instrument, data type, UTC day), named with the whole day's bounds** (`[day start, day end − 1 ns]`), not the first and last timestamps in it. Nautilus reads a catalog's coverage from file names, so the days then join into one continuous interval and a missing day shows up as an exact gap (see *catalog* below).
+- **Day-atomic.** A day's chunks are written to a staging area and moved in only when the day is complete. A crash never leaves a partial day, and re-runs skip days whose file already exists.
 - Chunk boundaries never split a timestamp. Catalog files are closed intervals and must not overlap.
 
 ### Verification
@@ -64,13 +64,14 @@ A built-in check replays a day's deltas through a nautilus `OrderBook` and compa
 
 **The read side.** Everyone except `ingest` reads the catalog through here.
 
-The manifest answers, without scanning the catalog:
+There is no manifest. Nautilus's catalog answers everything from its file names and stored instruments, without reading any data:
 
-| Question | Used by |
-|---|---|
-| Is the data there for every trading day of a window? | [[Run]] coverage check, `sbt2 data status` |
-| Does each instrument's type match the run's asset class? | [[Run]] pre-flight |
-| Exactly which data did a run read? | the **data fingerprint** in provenance |
+| Question | Answered by | Used by |
+|---|---|---|
+| Is the data there for every trading day of a window? | `catalog.get_missing_intervals_for_request(start, end, data_cls, instrument_id)`, minus the source's known-gap days | [[Run]] coverage check, `sbt2 data status` |
+| Does each instrument's type match the run's asset class? | `catalog.instruments(instrument_ids=…)` | [[Run]] pre-flight |
+| Which instrument-spec snapshot was used? | the instrument stored in the catalog (`ts_init` = snapshot date) | ingest, provenance |
+| Exactly which data did a run read? | the **data fingerprint**: a hash of the names and sizes of the catalog files in the run's window, plus the instruments | provenance |
 
 ### Notebook loaders
 

@@ -51,7 +51,7 @@ C4Container
 
     Boundary(disk, "data/ on local disk", "never committed") {
       ContainerDb(raw, "Raw files", "data/raw", "Downloads with the source's own file names")
-      ContainerDb(catalog, "Catalog + manifest", "nautilus ParquetDataCatalog", "Instruments, L2 deltas, trades, bars, carry and reference data; manifest per instrument, type, day")
+      ContainerDb(catalog, "Catalog", "nautilus ParquetDataCatalog", "Instruments, L2 deltas, trades, bars, carry and reference data; one file per instrument, type, day")
       ContainerDb(results, "Results store", "parquet + DuckDB view", "runs/{run_id} with a summary each; index = view over summaries")
     }
   }
@@ -62,7 +62,7 @@ C4Container
   Rel(parent, child, "Spawns with a resolved run spec", "systemd-run")
   Rel(parent, config, "Reads")
   Rel(parent, raw, "Writes, then ingests")
-  Rel(parent, catalog, "Only writer; reads manifest")
+  Rel(parent, catalog, "Only writer; reads coverage")
   Rel(parent, results, "Queries, deletes")
   Rel(child, catalog, "Streams the run's window")
   Rel(child, results, "Writes its run folder and summary via the sink")
@@ -90,14 +90,14 @@ C4Component
     }
     Boundary(mdata, "data", "module") {
       Component(download, "download", "Python", "Network to raw files. Atomic, idempotent, retries")
-      Component(ingest, "ingest", "Python", "Raw to catalog + manifest. Streaming, direct Arrow, day-atomic")
-      Component(catalogread, "catalog", "Python", "Coverage, row counts, fingerprints, notebook loaders")
+      Component(ingest, "ingest", "Python", "Raw to catalog. Streaming, direct Arrow, day-atomic, day-named files")
+      Component(catalogread, "catalog", "Python", "Coverage and fingerprints from the catalog, notebook loaders")
     }
   }
 
   Boundary(disk, "data/ on local disk") {
     ContainerDb(raw, "Raw files", "data/raw")
-    ContainerDb(catalog, "Catalog + manifest", "ParquetDataCatalog")
+    ContainerDb(catalog, "Catalog", "ParquetDataCatalog")
   }
 
   Rel(researcher, cli, "download, ingest, data status")
@@ -142,7 +142,7 @@ C4Component
       Component(metrics, "metrics", "pure functions", "Returns, risk, trades, costs, exposure")
     }
     Boundary(mdata, "data", "module") {
-      Component(catalogread, "catalog", "Python", "Manifest queries, benchmark prices")
+      Component(catalogread, "catalog", "Python", "Coverage, instrument types, benchmark prices")
     }
   }
 
@@ -155,7 +155,7 @@ C4Component
   Rel(cli, batch, "run")
   Rel(cli, report, "report, runs")
   Rel(batch, preflight, "Checks each run")
-  Rel(preflight, catalogread, "Manifest")
+  Rel(preflight, catalogread, "Coverage, types")
   Rel(batch, child, "Spawns")
   Rel(batch, store, "Sink per run")
   Rel(store, metrics, "Headline metrics at finalize")
@@ -228,7 +228,7 @@ C4Dynamic
   Component(cli, "cli", "Python")
   Component(spec, "spec", "Python")
   Component(batch, "run.batch", "Python")
-  ContainerDb(catalog, "Catalog + manifest", "ParquetDataCatalog")
+  ContainerDb(catalog, "Catalog", "ParquetDataCatalog")
   Component(preflight, "run.preflight", "Python")
   Container(child, "Backtest process", "one per run, memory cap")
   Component(store, "results.store", "ResultStore")
@@ -238,7 +238,7 @@ C4Dynamic
   Rel(cli, spec, "Parse, expand, resolve, hash")
   Rel(cli, batch, "Resolved run specs")
   Rel(batch, preflight, "Check each run")
-  Rel(preflight, catalog, "Manifest: coverage, types")
+  Rel(preflight, catalog, "Coverage, types")
   Rel(batch, child, "Spawn, at most budget / per-run cap at once")
   Rel(child, catalog, "Stream the run's window")
   Rel(child, results, "Write the run folder through the sink; summary last")
@@ -268,7 +268,7 @@ C4Deployment
     }
     Deployment_Node(disk, "Local disk", "data/, never committed") {
       ContainerDb(raw, "Raw files", "data/raw")
-      ContainerDb(catalog, "Catalog + manifest", "data/catalog")
+      ContainerDb(catalog, "Catalog", "data/catalog")
       ContainerDb(results, "Results store", "data/results")
     }
     Deployment_Node(podman, "Rootless podman compose", "/opt/woodpecker") {

@@ -8,7 +8,7 @@ Diagrams of everything on this page: [[C4 model]].
 
 | Module | Owns | Inside |
 |---|---|---|
-| [[Data]] | raw files, the catalog, the manifest | `download` (network → raw), `ingest` (raw → catalog, the only catalog writer), `catalog` (coverage, row counts, fingerprints, notebook loaders) |
+| [[Data]] | raw files, the catalog | `download` (network → raw), `ingest` (raw → catalog, the only catalog writer), `catalog` (coverage and fingerprints from nautilus's catalog, notebook loaders) |
 | [[Spec]] | what to run and on which dates | parse and expand spec files, **resolve and hash**, splits, venue profiles |
 | [[Strategy]] | trading logic | plain-Python strategy, sizing, risk guards, reconciler, the one thin nautilus adapter |
 | [[Run]] | executing backtests | pre-flight checks, `execute` (one backtest in-process: the engine), `batch` (fresh processes, memory caps) |
@@ -28,7 +28,7 @@ Each plug-in point defines its interface in its own package (`sources/base.py`, 
 ## Data flow
 
 ```
- data sources ──► data: download ──► data/raw ──► ingest ──► data/catalog + manifest
+ data sources ──► data: download ──► data/raw ──► ingest ──► data/catalog
                                                                    │
  spec file ──► spec: parse · expand · resolve · hash              │
                           │                                        │
@@ -72,7 +72,7 @@ cli     ─► everything
 ```
 data/
 ├── raw/          downloads, one folder per source, the source's own file names kept
-├── catalog/      nautilus ParquetDataCatalog + ingest manifest
+├── catalog/      nautilus ParquetDataCatalog
 └── results/      default ResultStore backend
     ├── runs/{run_id}/           one folder per run, written directly while it runs: equity, fills, positions, carry ledger, [orders] as parquet + the resolved run spec + summary.parquet (written last)
     └── index                    DuckDB view over runs/*/summary.parquet; nothing writes to it
