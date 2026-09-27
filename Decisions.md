@@ -97,3 +97,4 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Docs in this wiki, not in the repo | Docs kept in the repo drifted from the code in v1. |
 | Woodpecker CI with the GitHub forge | Preference; not GitHub Actions. |
 | Lint, type checking, golden-run tests from day one | v1 had none of them. |
+| Characterization tests for nautilus | The design leans on nautilus behaviors that are undocumented or still changing between release candidates (funding boundaries, snapshot cadence, disposal). Pinning them makes a wheel upgrade fail on the exact assumption it breaks. See [[Quality]]. |

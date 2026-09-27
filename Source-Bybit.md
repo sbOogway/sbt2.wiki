@@ -24,6 +24,7 @@ Days Bybit doesn't serve (download reports them as missing) can be added to the 
 
 - Instruments come from nautilus's Bybit HTTP client, which returns a ready `CryptoPerpetual` and needs **no API keys** (checked on 2.0.0rc5). Its **fees and margin are placeholders** (0.1% maker and taker, 10% initial and maintenance margin), so the source overwrites them before saving the snapshot: margin from the public `risk-limit` endpoint, fees from the fee tier set in the source's config (Bybit's fee endpoint needs keys).
 - A funding record without `interval` is completed from the instrument's funding interval at ingest; nautilus only settles funding on records that carry one.
+- Ingest checks that every funding `ts_event` is an exact multiple of its `interval` since the Unix epoch and fails loudly otherwise: nautilus silently skips a record off that grid (see [[Crypto perpetuals]]).
 - Trade timestamps are parsed from the string to keep exact nanoseconds.
 - L2 is newline-delimited JSON: one `snapshot`, then `delta` messages. `ts_event` = `cts` (matching-engine time), `ts_init` = `ts` (push time).
 - Each L2 file ends with the next day's opening snapshot, which is trimmed off.

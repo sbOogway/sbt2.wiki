@@ -33,6 +33,7 @@ Terms used across this wiki, grouped by topic.
 | **Dirty tree** | A git working tree with uncommitted changes, so the SHA doesn't describe the code that actually ran. |
 | **Data fingerprint** | A hash of the names and sizes of the catalog files in a run's window, plus its instruments. Identifies exactly which data was used. |
 | **Golden run** | A fixed spec whose results are stored; tests check it keeps producing the same numbers. See [[Quality]]. |
+| **Characterization test** | A test that records how existing code (here: nautilus) behaves today, right or wrong, so a change to that behavior fails loudly. See [[Quality]]. |
 
 ## Data
 

@@ -23,8 +23,8 @@ Nautilus v2's simulated venue **settles funding itself**; sbt2 has no funding co
 - At each funding boundary the venue charges or credits `position notional at mark price × funding rate` to every open position. A positive rate debits longs and credits shorts. With no mark price it falls back to top of book.
 - Each payment is a `PositionAdjusted` event of type `Funding`: it changes the position's realized PnL and the account balance together, so funding is in equity, PnL and every metric.
 - The **carry ledger** is read from those adjustments after the run (see [[Results]]).
-- The boundary is `next_funding_ns` when the update has one, otherwise the update's own `ts_event` when it lands on its `interval`. Bybit's funding history gives settlement times with the interval (usually 8h, 4h for some instruments such as XAUT), so each record settles at its own time. Ingest fills in a missing `interval` from the instrument spec; a record without one would never settle.
-- Verified on 2.0.0rc5: a 1 BTC long at a 50,000 mark and a +0.01% rate was debited exactly 5.00 USDT at the boundary.
+- The boundary is `next_funding_ns` when the update has one, otherwise the update's own `ts_event`, and only when that `ts_event` is an **exact multiple of `interval` since the Unix epoch** (for 8h: 00:00, 08:00 and 16:00 UTC). A record off that grid, even by 1 ns, is silently never charged. Bybit's funding history gives settlement times with the interval (usually 8h, 4h for some instruments such as XAUT), so each record settles at its own time. Ingest fills in a missing `interval` from the instrument spec; a record without one would never settle.
+- A 1 BTC long at a 50,000 mark and a +0.01% rate is debited exactly 5.00 USDT at the boundary. A position opened at the funding timestamp pays it. These rules are pinned by the nautilus characterization tests (see [[Quality]]).
 
 Funding rates and mark prices are downloaded by the source and ingested into the catalog as `FundingRateUpdate` / `MarkPriceUpdate`, and stream with the run.
 
