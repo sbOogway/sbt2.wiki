@@ -45,13 +45,13 @@ C4Container
 
   System_Boundary(sbt2, "sbt2") {
     Container(parent, "sbt2 CLI (parent process)", "Python", "download, ingest, spec loading, pre-flight, batch orchestration, reports")
-    Container(child, "Backtest process", "Python + nautilus_trader", "One fresh process per run, under a cgroup memory cap. Runs run.execute with a strategy from strategies/")
+    Container(child, "Backtest process", "Python + nautilus_trader v2", "One fresh process per run, under a cgroup memory cap. Runs run.execute with a strategy from strategies/")
     Container(notebook, "Notebook", "Jupyter + pandas", "Research through the data loaders")
     ContainerDb(config, "Versioned config", "TOML in the repo", "Splits, venue profiles, per-source known gaps, run settings")
 
     Boundary(disk, "data/ on local disk", "never committed") {
       ContainerDb(raw, "Raw files", "data/raw", "Downloads with the source's own file names")
-      ContainerDb(catalog, "Catalog", "nautilus ParquetDataCatalog", "Instruments, L2 deltas, trades, bars, carry and reference data; one file per instrument, type, day")
+      ContainerDb(catalog, "Catalog", "nautilus ParquetDataCatalog", "Instruments, L2 deltas, trades, funding and mark prices; one file per instrument, type, day. No bars: nautilus builds them from trades at run time")
       ContainerDb(results, "Results store", "parquet + DuckDB view", "runs/{run_id} with a summary each; index = view over summaries")
     }
   }
@@ -86,11 +86,11 @@ C4Component
     Component(cli, "cli", "Python", "Thin commands. No logic")
     Boundary(mplug, "plug-ins") {
       Component(sources, "sources/*", "source adapters", "URLs, raw paths, parsers, known gaps")
-      Component(assets, "assets/*", "asset classes", "Instrument type, calendar, carry module, valuation price")
+      Component(assets, "assets/*", "asset classes", "Instrument type, calendar, carry, valuation price")
     }
     Boundary(mdata, "data", "module") {
       Component(download, "download", "Python", "Network to raw files. Atomic, idempotent, retries")
-      Component(ingest, "ingest", "Python", "Raw to catalog. Streaming, direct Arrow, day-atomic, day-named files")
+      Component(ingest, "ingest", "Python", "Raw to catalog via nautilus's public writers. Streaming, day-atomic, day-named files")
       Component(catalogread, "catalog", "Python", "Coverage and fingerprints from the catalog, notebook loaders")
     }
   }
@@ -138,7 +138,7 @@ C4Component
     }
     Boundary(mresults, "results", "module") {
       Component(store, "store", "ResultStore interface", "Sinks, summaries, index view, queries, delete")
-      Component(report, "report", "Python", "Tearsheets, comparisons, benchmarks")
+      Component(report, "report", "Python", "Nautilus tearsheets plus sbt2 panels, comparisons, benchmarks")
       Component(metrics, "metrics", "pure functions", "Returns, risk, trades, costs, exposure")
     }
     Boundary(mdata, "data", "module") {
@@ -169,7 +169,7 @@ C4Component
 
 ## 3c. Components: backtest process
 
-One backtest in one process. Only the adapter, the equity sampler, the carry module and the risk guards (through the trading state) touch nautilus; the strategy pipeline is plain Python. See [[Strategy]] and [[Run]].
+One backtest in one process. Only the adapter and the risk guards (through the trading state) touch nautilus; the strategy pipeline is plain Python. Funding, equity snapshots and bars are nautilus's own. See [[Strategy]] and [[Run]].
 
 ```mermaid
 C4Component
@@ -178,12 +178,11 @@ C4Component
   Container_Boundary(child, "Backtest process") {
     Component(execute, "run.execute", "function", "Runs the resolved BacktestRunConfig on a BacktestNode")
     Component(node, "BacktestNode", "nautilus", "Streams declared inputs in chunks, from segment start minus warm-up to end")
-    Component(sink, "Output sink", "interface from results", "append equity, carry; nautilus reports at the end; finalize writes the summary")
+    Component(sink, "Output sink", "interface from results", "Called once at the end: equity, carry, reports; finalize writes the summary")
     Component(adapter, "Adapter", "the only nautilus Strategy", "Subscriptions, clock, warm-up gate, builds State, order actions to orders")
-    Component(sampler, "Equity sampler", "nautilus Actor", "Reads mark-to-market equity from the nautilus portfolio, fixed grid")
-    Component(venue, "Simulated venue", "nautilus built-ins", "Fee, fill, latency and margin models, liquidation, bracket orders")
+    Component(venue, "Simulated venue", "nautilus built-ins", "Fee, fill, latency and margin models, liquidation, brackets, funding settlement at mark price")
     Component(riskengine, "RiskEngine", "nautilus", "Order limits, trading state (kill switch)")
-    Component(carry, "Carry module", "SimulationModule from assets/*", "e.g. funding: charges the balance, writes the carry ledger")
+    Component(portfolio, "Portfolio", "nautilus", "Mark-to-market valuation, equity snapshots")
 
     Boundary(pipeline, "Strategy pipeline", "plain Python, no nautilus engine") {
       Component(strategy, "Strategy", "plain Python, from strategies/", "decide(state) to intents, optional on_fill")
@@ -206,11 +205,9 @@ C4Component
   Rel(reconciler, adapter, "Place, modify, cancel")
   Rel(adapter, riskengine, "Orders, brackets")
   Rel(riskengine, venue, "Allowed orders")
-  Rel(carry, venue, "Adjusts balance")
-  Rel(sampler, venue, "Reads portfolio equity")
-  Rel(sampler, sink, "Equity samples")
-  Rel(carry, sink, "Carry ledger")
-  Rel(execute, sink, "Fills, positions, account reports; finalize")
+  Rel(venue, portfolio, "Fills, funding adjustments, account state")
+  Rel(execute, portfolio, "Equity snapshots, after the run")
+  Rel(execute, sink, "Equity, carry ledger, reports; finalize")
   Rel(sink, runfolder, "Writes parquet")
 
   UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="1")
@@ -263,7 +260,7 @@ C4Deployment
       Container(parent, "sbt2 parent process", "Python", "CLI, orchestration")
       Container(notebook, "Notebook", "Jupyter")
       Deployment_Node(scope, "Transient scope, one per run", "systemd-run --user --scope, cgroup MemoryMax") {
-        Container(child, "Backtest process", "Python + nautilus_trader 1.231.0")
+        Container(child, "Backtest process", "Python + nautilus_trader v2 (pinned)")
       }
     }
     Deployment_Node(disk, "Local disk", "data/, never committed") {

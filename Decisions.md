@@ -17,21 +17,22 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Separate `download` and `ingest` parts of `data`, which never import each other | Network and parsing fail differently. Raw files make ingestion offline and repeatable. |
 | Streaming L2 conversion, never whole-day loads | Memory safety; nautilus's own loaders load whole days into pandas. |
 | Instrument specs are real, fail loudly on mismatch | v1 guessed specs. |
-| Bars built from trades at ingest, with nautilus's own bar aggregators | Consistent with the tick data; no second source. Nautilus's aggregators mean no hand-written resampling and the same interval rules as nautilus's runtime bars. |
-| Instrument specs from nautilus's instrument provider where the source has one | No hand-written mapping to nautilus instruments. The Bybit provider needs no keys, but its fees and margin are placeholders, so the source overwrites them. |
-| Direct-Arrow catalog writer | ~3× faster ingest. Safe thanks to the version pin and a round-trip test. |
+| Bars are built by the engine from trades (nautilus `INTERNAL` bar types), not stored in the catalog | Nautilus's own aggregation at run time: no ingest step, no bar files, no resampling code, and bars can never disagree with the trades they came from. v2 doesn't expose its bar aggregators to Python, so ingest-time aggregation would mean hand-written resampling. |
+| Instrument specs from nautilus's adapter for the source where one exists | No hand-written mapping to nautilus instruments. The Bybit client needs no keys, but its fees and margin are placeholders, so the source overwrites them. |
+| Nautilus's public catalog writers (`write_trade_ticks`, `write_order_book_deltas`, `write_mark_price_updates`, …) with explicit day bounds | In v2 the catalog is Rust and its writers take `start` / `end`, so whole-day file names need no private internals. Replaces v1's direct-Arrow writer. |
+| Funding rates are the one hand-written catalog file | v2 has no Python writer for `FundingRateUpdate`. Ingest writes the file in nautilus's own schema, guarded by a round-trip test; it switches to a public writer when one appears. |
 | No manifest: coverage, instrument types and fingerprints come from nautilus's catalog | Less code and no second record to keep in sync. Nautilus derives coverage from file names without reading data. |
 | Catalog files named with whole-day bounds | Nautilus's coverage query then shows a missing day as an exact gap, instead of tiny gaps between each day's last and first timestamp. |
 | `data` module is the only catalog reader | Engine, runner, research and the CLI stopped reading the catalog each in their own way. |
 | Dated instrument-spec snapshots, pinned by ingest | Re-downloading a spec must not silently change old runs. |
-| Carry data in the catalog, read from the nautilus cache | Streams with the run and stays inside its window, like all other data. |
+| Carry data in the catalog, streamed with the run | Stays inside the run's window like all other data; nautilus's simulated venue settles it from the stream. |
 | Per-source known-gaps list, versioned | A day missing at the source shouldn't block every run over it, but gaps are accepted deliberately and recorded, never silently. |
 
 ## Backtesting
 
 | Decision | Why |
 |---|---|
-| nautilus_trader 1.231.0, pinned | Latest stable release; 2.0 was still a release candidate. |
+| nautilus_trader **v2**, pinned to an exact release; at least the first release whose Python catalog streams `FundingRateUpdate` (rc6 or later) | v2 is the Rust core with PyO3 bindings; v1 (Cython) only gets security fixes. v2 removes sbt2's custom funding module, equity sampler, direct-Arrow writer and QuantStats. The API still changes between release candidates, so the pin is exact. Replaces the earlier 1.231.0 pin. |
 | Three segments (train / validation / test), each run separately | Comparable metrics, and no leakage through carried-over positions or equity. |
 | Segments are fixed dates in versioned config | v1's fractional split moved whenever more data was downloaded. |
 | The engine is a function, `run.execute`, not a module; `run.batch` orchestrates | `execute` stays testable in-process without a module boundary; pre-flight and processes sit next to it in one module. |
@@ -48,7 +49,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Plain-Python strategies, decoupling level A | Testable without the engine, and live-ready. Nautilus data types stay usable, because converting every L2 event would be too slow. |
 | Intents (target position / quotes), not orders | Removes shadow position state; market making fits without an escape hatch. |
 | Strategies referenced by import path | No registry to maintain or silently collide. |
-| Venue = nautilus built-ins + asset-class carry modules | Nautilus covers fees, fills, latency, margin and liquidation. Carry (funding, borrow, …) is the gap, filled per asset class. |
+| Venue = nautilus built-ins only | v2's simulated venue covers fees, fills, latency, margin, liquidation **and perp funding** (settled at mark price). A custom carry module is written only for an asset class whose carry nautilus lacks. |
 | Asset classes and data sources are plug-ins | The core stays general; the first use case (crypto perps) lives on its own pages. |
 | High-level `BacktestNode` with streaming | Config-driven, and streams natively, which is essential for L2 memory safety. |
 | One isolated process per run, parallel batches | A crash or out-of-memory kills one run, not the program. |
@@ -63,18 +64,21 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | No memory estimate in pre-flight; the per-run cgroup cap is the only memory guard | The row-count estimate was a guess on top of the real guarantee. A run over the cap crashes the program like any other failure. Concurrency = budget ÷ per-run cap; chunk size is fixed per data type. |
 | Result identity = spec hash + git SHA + data fingerprint | The spec hash says what was asked; the rest says what actually ran. |
 | Equity valued at the asset class's valuation price | Mark-to-market needs one defined price; for perps that's the mark price. |
-| Valuation done by nautilus's portfolio (`use_mark_prices`) | The sampler only reads equity. It goes away once `snapshot_interval_ms` works in the Python runtime. |
-| Resolved run spec is a nautilus `BacktestRunConfig` | No second config model to maintain and translate; `run.execute` just runs it. Hashed over its JSON minus machine-only fields. |
-| Venue profiles are `BacktestVenueConfig` in TOML, plus `asset_class` | Nautilus parses and validates them; no venue schema in sbt2. |
-| Fills, positions and account come from nautilus's reports | Nautilus already builds these tables; the sink stores them as they are. Only equity and carry stream. |
+| Valuation done by nautilus's portfolio (`use_mark_prices`) | No valuation code in sbt2. |
+| Resolved run spec maps 1:1 onto nautilus's `BacktestRunConfig` | No second config model to translate; `run.execute` builds the config straight from it. Hashed as canonical JSON of the resolved spec minus machine-only fields, because v2 configs have no JSON form and their `id` is random. |
+| Venue profiles are `BacktestVenueConfig`'s own arguments in TOML, plus `asset_class` | Nautilus's constructor validates them and rejects unknown fields; no venue schema in sbt2. |
+| Fills, positions and account come from nautilus's reports | Nautilus already builds these tables; the sink stores them as they are. |
+| Equity comes from nautilus's portfolio snapshots; the equity sampler is dropped | v2 records mark-to-market snapshots natively (`PortfolioConfig.equity_curve` daily, plus `snapshot_interval_ms` while a position is open). |
+| Carry ledger comes from nautilus's position adjustments | v2 records each funding payment as a `PositionAdjusted` (type `Funding`) on the position, so sbt2 reads the ledger instead of writing one. |
+| All run output is taken from nautilus at the end of the run | Nothing streams during the run any more; the sink receives equity, carry and reports once, then finalizes. |
 
 ## Analysis
 
 | Decision | Why |
 |---|---|
-| Mark-to-market equity read by a separate sampler Actor, 1h by default, configurable | Realized-PnL-only metrics hide drawdowns; L2 strategies need a finer grid. |
+| Mark-to-market equity at 1h by default, configurable, from nautilus's portfolio snapshots | Realized-PnL-only metrics hide drawdowns; L2 strategies need a finer grid. |
 | Annualization from the asset class's calendar | v1 hard-coded 252 days for a 24/7 market. |
-| QuantStats-style tearsheets, on demand | The preferred report format; avoids piles of HTML from batches. |
+| Tearsheets from nautilus's `create_tearsheet_from_stats`, on demand | QuantStats-like panels (equity, drawdown, monthly heatmap, distribution, rolling Sharpe, stats) with a benchmark overlay, built from stored results. sbt2 adds only its own panels through `register_chart`. Replaces the QuantStats dependency. On demand avoids piles of HTML from batches. |
 | Metrics use nautilus's `PortfolioAnalyzer` statistics where they exist | Fewer formulas to write and test; fed mark-to-market returns and the asset class's annualization. |
 | Store, metrics and reports are one `results` module | Metrics were a separate module only so the runner could avoid depending on analysis. Inside one module the problem disappears; metrics stay pure functions. |
 | Benchmark is strategy metadata, not in the run spec | It doesn't change the backtest, so it mustn't change the hash. |
@@ -84,6 +88,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Index is a DuckDB view over per-run `summary.parquet` files, written last by the sink | No single writer, no parent-side index step, nothing to keep in sync on delete. A run without a summary didn't finish. |
 | A failed run crashes the program; no retries or cleanup | Simple, and failures are never hidden. The failed run has no summary, so it isn't listed; any run can be deleted. |
 | Asset classes run separately, one settlement currency per account | Avoids FX conversion and mixed trading calendars. |
+| Benchmarks priced from the valuation price series in the catalog (mark price for perps) | There are no stored bars any more, and the valuation price is already downloaded for every instrument. |
 
 ## Project
 

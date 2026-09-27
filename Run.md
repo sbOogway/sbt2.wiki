@@ -16,32 +16,34 @@ Tests call `execute` directly with a temp-folder sink; the CLI calls `batch`.
 
 1. **Coverage check** via [[Data]], answered by nautilus's catalog from its file names: every instrument must have every declared data type on every trading day of the asset class's calendar in `[start − warm-up, end)`. Days on the source's **known-gaps list** (see [[Data sources]]) are allowed and recorded in provenance. Any other missing day fails the run *before* it starts, with a clear message.
 2. **Instrument check:** every instrument's type must match the run's asset class.
+3. **Snapshot check:** the segment length divided by the equity interval must fit nautilus's snapshot buffer (see *Equity* below).
 
 There is no memory estimate. The per-run cap in `batch` is the only memory guard; see *Memory safety* below.
 
 ## execute
 
-1. **Take the `BacktestRunConfig`** from the resolved spec (see [[Spec]]). It already holds the venue, the asset class's carry module, data configs for the strategy's **declared inputs only** over `[segment start − warm-up, segment end)`, the adapter hosting the strategy pipeline (see [[Strategy]]), the equity sampler and the risk engine config. `execute` adds only the machine settings: catalog path and `chunk_size`.
+1. **Build the `BacktestRunConfig`** from the resolved spec (see [[Spec]]): the venue, data configs for the strategy's **declared inputs only** over `[segment start − warm-up, segment end)`, the adapter hosting the strategy pipeline (see [[Strategy]]), the risk engine config and the portfolio config (valuation price and equity interval). `execute` adds only the machine settings: catalog path, `chunk_size`, and `dispose_on_completion=False` so the results can be read after the run.
 2. **Run** it with nautilus's high-level `BacktestNode`, streaming data from the catalog in chunks.
-3. **Write the output through the sink.** Equity samples and carry-ledger rows go to the sink as they're produced. At the end, nautilus's own reports (`generate_fills_report`, `generate_positions_report`, `generate_account_report`, and optionally `generate_orders_report`) go to the sink, then finalize. No metrics are computed here. The sink interface lives in [[Results]]; `execute` never knows where it writes.
+3. **Hand the output to the sink, once, at the end.** Everything comes from nautilus: the equity series from the portfolio's snapshots, the carry ledger from the positions' funding adjustments, and nautilus's own reports (`generate_fills_report`, `generate_positions_report`, `generate_account_report`, and optionally `generate_orders_report`). Then finalize. No metrics are computed here. The sink interface lives in [[Results]]; `execute` never knows where it writes.
 
 ### Rules
 
-- **Declared inputs drive fills.** The venue's book type follows what the strategy declared: a bar-only strategy fills on bars, a strategy that declares L2 fills against the book. L2 is never loaded for a strategy that didn't ask for it.
+- **Declared inputs drive fills.** The venue's book type follows what the strategy declared: a bar strategy streams trades, gets its bars built by nautilus (`INTERNAL` bar types) and fills on the trades after the bar closes; a strategy that declares L2 fills against the book. L2 is never loaded for a strategy that didn't ask for it.
 - **Warm-up:** data is streamed from before the segment start and orders are blocked until the start. The duration comes from the strategy.
 - **Data outside the resolved window is never streamed.**
 
-### Equity sampler
+### Equity
 
-A small nautilus Actor, separate from the strategy adapter, that reads **mark-to-market equity** (balance plus unrealized PnL) from the nautilus portfolio at a fixed interval. The interval is part of the run spec: **1h by default**, finer for strategies like L2 market making.
+**Mark-to-market equity** (balance plus unrealized PnL) comes from **nautilus's portfolio snapshots**; sbt2 has no sampler of its own.
 
-- Open positions are valued by **nautilus's portfolio** at the asset class's **valuation price**. For mark price (perps) the asset class sets `PortfolioConfig(use_mark_prices=True)`, so the sampler does no valuation itself (see [[Asset classes]]).
-- Nautilus's `PortfolioConfig.snapshot_interval_ms` emits these snapshots natively, but in 1.231 only the Rust runtime honours it; the Python `BacktestEngine` ignores it. Once it works in Python, the sampler is dropped.
-- The grid is aligned to the segment start. Nothing is sampled during warm-up.
+- `PortfolioConfig.equity_curve` (on by default) records a snapshot when the account opens, at every UTC midnight and at shutdown. `snapshot_interval_ms`, set from the run spec's equity interval (**1h by default**, finer for strategies like L2 market making), adds snapshots while a position is open. After the run, `execute` reads them with `portfolio.snapshots(account_id)`.
+- Open positions are valued by the portfolio at the asset class's **valuation price**. For mark price (perps) the asset class sets `PortfolioConfig(use_mark_prices=True)` (see [[Asset classes]]).
+- While flat, equity only changes at fills, so [[Results]] forward-fills the snapshots onto a regular grid aligned to the segment start and drops warm-up.
+- Nautilus keeps at most 1,000,000 snapshots per account (a ring buffer), which is over 110 years at 1h. A run that would exceed it at its interval fails pre-flight.
 
 ### Memory safety
 
-L2 data is **never** bulk-loaded; it's always streamed from the catalog. Streaming bounds the input, strategy state is bounded, and equity and carry go to the sink as they're produced. Fills, positions and orders are held by nautilus's cache anyway and are taken from its reports at the end. The outer bound is `batch`'s per-process cap: a run that exceeds it is killed, and the program crashes like on any other failure.
+L2 data is **never** bulk-loaded; it's always streamed from the catalog. Streaming bounds the input and strategy state is bounded. The output (equity snapshots, fills, positions, orders, funding adjustments) is held by nautilus's portfolio and cache anyway and is taken from them at the end; it is small next to the data. The outer bound is `batch`'s per-process cap: a run that exceeds it is killed, and the program crashes like on any other failure.
 
 The streaming **chunk size** is fixed per data type in the run settings (see below), not estimated per run.
 

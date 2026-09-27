@@ -8,7 +8,7 @@ The first use case is crypto perpetuals, documented on its own pages ([[Crypto p
 
 ## Guiding principles
 
-- **Use nautilus wherever it already does the job.** Write code only for real gaps (e.g. funding payments on perps).
+- **Use nautilus wherever it already does the job.** sbt2 is built on nautilus v2, whose Rust core settles funding, records mark-to-market equity, builds bars and writes the catalog. Write code only for real gaps (e.g. the strategy pipeline, splits, stored results).
 - **Results must be trustworthy before they are convenient.** That means real instrument specs, real costs, carry costs (funding, borrow, rollover) in PnL and no look-ahead.
 - **Memory safety for L2:** data is streamed and runs are isolated. A single run can never take the machine down.
 - **Strategies are plain Python.** They're testable without the engine, and nautilus is touched in exactly one place.

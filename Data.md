@@ -12,13 +12,14 @@ A source can provide any of:
 
 | Data | Needed for |
 |---|---|
-| Trades | trade-driven strategies, bars |
+| Trades | trade-driven strategies, and bars (built from trades by the engine) |
 | L2 order book | book strategies, realistic fills |
-| Instrument specs | real tick size, precision, margin. Fetched with nautilus's instrument provider for the source where one exists. Saved as **dated snapshots**, never overwritten. |
-| Carry data (e.g. funding rates) | the asset class's carry module |
-| Reference prices (e.g. mark price) | carry and margin |
+| Instrument specs | real tick size, precision, margin. Fetched with nautilus's adapter for the source where one exists. Saved as **dated snapshots**, never overwritten. |
+| Carry data (e.g. funding rates) | carry settlement by nautilus's simulated venue |
+| Reference prices (e.g. mark price) | carry, margin, valuation and benchmarks |
 
 - Files keep the source's own names under `data/raw/{source}/…`.
+- Where nautilus's adapter for the source already fetches something (e.g. instruments, funding history), download uses it and saves the returned objects as JSON (`to_dict`). That is still raw: nothing is merged, fixed or filtered.
 - **Atomic and idempotent.** Each file is written to `.part` and renamed on completion, with the size checked against `content-length`. Re-runs skip files that are already complete.
 - A day the source has no file for (404) is reported as **missing**, never treated as fatal.
 - Downloads run concurrently, with retries and backoff.
@@ -32,8 +33,9 @@ A source can provide any of:
 | Instruments | a pinned, dated instrument-spec snapshot | Already a nautilus instrument of the asset class's type (e.g. `CryptoPerpetual`) when the source has a nautilus instrument provider. **Fails loudly** if the data doesn't fit the spec. |
 | `OrderBookDelta` | L2 files | Streamed, never loaded whole. |
 | `TradeTick` | trade files | Sorted, with exact nanosecond timestamps. |
-| Bars | trades | Aggregated at ingest (e.g. 1m) by feeding trades to **nautilus's own bar aggregators**, so interval edges and close timestamps follow nautilus's rules exactly. Used for bar strategies and benchmarks. |
-| Carry and reference data | carry files | e.g. `FundingRateUpdate`, `MarkPriceUpdate`. Streamed with the run like any other data; the carry module reads the latest values from the nautilus cache. |
+| Carry and reference data | carry files | e.g. `FundingRateUpdate`, `MarkPriceUpdate`. Streamed with the run like any other data; nautilus's simulated venue settles funding from them. |
+
+**Bars are not ingested.** A bar strategy streams trades and nautilus builds its bars at run time (`INTERNAL` bar types), so bar edges follow nautilus's own rules and never disagree with the trades.
 
 Each source adapter supplies the **parsers** that turn its raw format into these types. Format-specific rules (timestamps, snapshot handling, quirks) live on the source's page under [[Data sources]].
 
@@ -51,7 +53,8 @@ Every spec fetch is kept with its date. Ingest writes the snapshot it used into 
 
 ### Writing
 
-- **Direct to Arrow.** This is about 3× faster than the public `write_data` path (~0.3M deltas/s), at the cost of relying on nautilus internals. Safeguards: the nautilus version is pinned, and a test writes the same data both ways and checks that reading back through the catalog gives identical results.
+- **Nautilus's public writers.** v2's catalog is Rust; its typed writers (`write_trade_ticks`, `write_order_book_deltas`, `write_mark_price_updates`, `write_instruments`, …) take explicit `start` / `end` bounds, which is all the day naming below needs. No private internals.
+- **Funding rates are the exception.** v2 has no Python writer for `FundingRateUpdate`, so ingest writes that file itself in nautilus's own schema and layout (`data/funding_rates/{instrument_id}/`). A round-trip test checks that nautilus streams it back unchanged (see [[Quality]]). It switches to a public writer once one exists.
 - **One file per (instrument, data type, UTC day), named with the whole day's bounds** (`[day start, day end − 1 ns]`), not the first and last timestamps in it. Nautilus reads a catalog's coverage from file names, so the days then join into one continuous interval and a missing day shows up as an exact gap (see *catalog* below).
 - **Day-atomic.** A day's chunks are written to a staging area and moved in only when the day is complete. A crash never leaves a partial day, and re-runs skip days whose file already exists.
 - Chunk boundaries never split a timestamp. Catalog files are closed intervals and must not overlap.
@@ -75,4 +78,4 @@ There is no manifest. Nautilus's catalog answers everything from its file names 
 
 ### Notebook loaders
 
-Load trades, bars or book data for an instrument and date range as pandas DataFrames. Event-driven L2 backtests are slow, so ideas are cheaper to explore in pandas first.
+Load trades, mark prices or book data for an instrument and date range as pandas DataFrames (bars are resampled from trades in the loader). Event-driven L2 backtests are slow, so ideas are cheaper to explore in pandas first.

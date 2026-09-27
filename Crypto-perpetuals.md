@@ -11,24 +11,28 @@ The first [[asset class|Asset classes]]. First data source: [[Source Bybit]] (li
 | Annualization | 365 days |
 | Account | margin account in the settlement currency (USDT for linear perps), netting (one-way mode), leverage |
 | Liquidation | venue config `liquidation_enabled`, `liquidation_trigger_ratio`, `liquidation_cancel_open_orders` |
-| Carry | the funding module (below) |
+| Carry | funding, settled natively by nautilus's simulated venue (below) |
 | Reference prices | mark price |
 | Valuation price | mark price, for mark-to-market equity: `PortfolioConfig(use_mark_prices=True)`, fed by `MarkPriceUpdate` from the catalog |
 | Buy-and-hold convention | the **perp's own price series** held with no funding, paying only the entry taker fee. Behaves like spot without needing spot data. |
 
-## Funding module
+## Funding
 
-Nautilus 1.231 delivers `FundingRateUpdate` data to strategies, but **nothing charges or credits the account**. Without this module, every backtest that holds a position acts as if funding were zero.
+Nautilus v2's simulated venue **settles funding itself**; sbt2 has no funding code. (Nautilus 1.231 delivered funding rates to strategies but never charged the account, which is why an earlier design had a custom module.)
 
-The funding module is the carry module for perps (see [[Asset classes]]). At each funding time it charges or credits `position size × mark price × funding rate` to the account and records the payment in the carry ledger. The funding interval comes from each instrument's spec. It's usually 8h, but some instruments, e.g. XAUT, use 4h.
+- At each funding boundary the venue charges or credits `position notional at mark price × funding rate` to every open position. A positive rate debits longs and credits shorts. With no mark price it falls back to top of book.
+- Each payment is a `PositionAdjusted` event of type `Funding`: it changes the position's realized PnL and the account balance together, so funding is in equity, PnL and every metric.
+- The **carry ledger** is read from those adjustments after the run (see [[Results]]).
+- The boundary is `next_funding_ns` when the update has one, otherwise the update's own `ts_event` when it lands on its `interval`. Bybit's funding history gives settlement times with the interval (usually 8h, 4h for some instruments such as XAUT), so each record settles at its own time. Ingest fills in a missing `interval` from the instrument spec; a record without one would never settle.
+- Verified on 2.0.0rc5: a 1 BTC long at a 50,000 mark and a +0.01% rate was debited exactly 5.00 USDT at the boundary.
 
-Funding rates and mark prices are downloaded by the source and ingested into the catalog as `FundingRateUpdate` / `MarkPriceUpdate`. They stream with the run, and the module reads the latest values from the nautilus cache at each funding time.
+Funding rates and mark prices are downloaded by the source and ingested into the catalog as `FundingRateUpdate` / `MarkPriceUpdate`, and stream with the run.
 
 ## Decisions
 
 | Decision | Why |
 |---|---|
-| Funding module as a `SimulationModule` | Nautilus's fees, fills, latency, margin and liquidation cover everything else. Funding is the only gap. |
+| Funding settled by nautilus's venue, no custom module | v2 does it at mark price and records it on the position; the earlier `SimulationModule` plan existed only because 1.231 didn't. |
 | Funding uses mark price | That's what perp exchanges charge on. |
 | 365-day annualization | Crypto trades every day. v1 used 252. |
 | Benchmark = perp price, no funding, entry fee only | A perp benchmark that pays funding blurs the comparison; spot data isn't downloaded, and the perp price tracks spot closely. |

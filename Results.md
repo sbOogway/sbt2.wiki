@@ -4,9 +4,9 @@
 
 ## RunOutput and the output sink
 
-**RunOutput**: equity series (from the equity sampler), fills, positions, the carry ledger, optionally orders, the run status, the resolved spec and provenance.
+**RunOutput**: equity series (nautilus's portfolio snapshots), fills, positions, the carry ledger (nautilus's funding adjustments), optionally orders, the run status, the resolved spec and provenance. Every table comes from nautilus; sbt2 computes none of them.
 
-The **output sink** is an interface: `append_equity` and `append_carry` during the run, `write_reports` at the end with nautilus's own fills, positions, account and (optionally) orders reports, then `finalize`. `run.execute` writes to it and never knows where the data goes. The fill and position tables keep nautilus's report columns; sbt2 doesn't define its own. The store hands out a sink for each run; the default one writes parquet straight into the run's folder.
+The **output sink** is an interface, called once at the end of the run: `write_equity`, `write_carry`, `write_reports` with nautilus's own fills, positions, account and (optionally) orders reports, then `finalize`. `run.execute` writes to it and never knows where the data goes. The fill and position tables keep nautilus's report columns; sbt2 doesn't define its own. The store hands out a sink for each run; the default one writes parquet straight into the run's folder.
 
 ## store
 
@@ -30,7 +30,7 @@ Rules:
 
 **Pure formulas.** Equity, fills, positions and a calendar in; numbers out. No I/O. Used by the sink's `finalize` for the headline metrics in the summary and by `report` for the full set.
 
-- Built on **mark-to-market equity** from the equity sampler, never realized PnL alone.
+- Built on **mark-to-market equity** from nautilus's portfolio snapshots, forward-filled onto the run's equity grid, never realized PnL alone.
 - Computed over the **segment's dates only**. Warm-up is excluded.
 - **Annualization comes from the asset class's calendar.**
 - Nautilus's `PortfolioAnalyzer` and its statistic classes are the formulas wherever nautilus has one, fed with our mark-to-market returns (`add_return`) instead of its defaults (252-day annualization, realized-PnL returns). sbt2 writes a formula only where nautilus has none: the cost waterfall, exposure and per-instrument splits.
@@ -48,7 +48,7 @@ Rules:
 ## report
 
 Generated **on demand**, never automatically after every run.
-- **Single run:** a QuantStats-style tearsheet, with the benchmark overlaid when one is set, per-instrument breakdowns and the cost waterfall (gross → fees → carry → net).
+- **Single run:** nautilus's own tearsheet, built offline from the stored run with `create_tearsheet_from_stats` (plotly HTML): equity, drawdown, monthly returns heatmap, returns distribution, rolling Sharpe, yearly returns and the stats table, with the benchmark overlaid when one is set. It is QuantStats-like, so no QuantStats dependency. sbt2 adds only its own panels through `register_chart`: the cost waterfall (gross → fees → carry → net) and per-instrument breakdowns.
 - **Comparisons:** train vs validation with the degradation stated plainly, and batch tables across parameters, symbols or strategies.
 
 ### Benchmarks
@@ -59,4 +59,4 @@ Optional and **chosen per strategy**: the strategy declares a default in its met
 - **External series** supplied as a file
 - **None / cash**
 
-Benchmarks are computed from our own data (via [[Data]]), on the same segment and the same sampling grid.
+Benchmarks are computed from our own data (via [[Data]]), on the same segment and the same sampling grid. Prices come from the asset class's **valuation price** series in the catalog (mark price for perps), since bars aren't stored.

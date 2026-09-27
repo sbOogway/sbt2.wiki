@@ -25,7 +25,7 @@ Terms used across this wiki, grouped by topic.
 | **Resolved run spec** | A run spec with every name replaced by its contents: instrument ids, asset class, split dates, venue profile values, parameter defaults, warm-up. It is a nautilus `BacktestRunConfig` plus split, segment and strategy path. |
 | **Spec hash** | Hash of the resolved run spec. Same hash = same backtest request. |
 | **Result identity** | `(spec hash, git SHA, data fingerprint)`. Two runs are the same result only if all three match. |
-| **Output sink** | The interface `run.execute` writes its output to: equity and carry during the run, nautilus's reports at the end. The results store hands one out per run, writing straight into the run's folder. See [[Results]]. |
+| **Output sink** | The interface `run.execute` hands its output to once, at the end of the run: equity, carry and nautilus's reports. The results store hands one out per run, writing straight into the run's folder. See [[Results]]. |
 | **run_id** | A UUIDv7 (a unique id that sorts by creation time), new for every execution. Re-running a spec gives the same spec hash and a new run_id. |
 | **RunOutput** | The raw facts a run produced: equity, fills, positions, carry ledger, status, provenance. No metrics. |
 | **Summary / index** | A run's `summary.parquet` (headline metrics, identity, provenance), written last, so only finished runs have one. The index is a DuckDB view over all summaries. See [[Results]]. |
@@ -47,7 +47,7 @@ Terms used across this wiki, grouped by topic.
 | **`F_SNAPSHOT` / `F_LAST`** | nautilus flags on book deltas: part of a snapshot, and last delta of a batch (the book is consistent after it). |
 | **`ts_event` / `ts_init`** | nautilus timestamps: when the event happened at the exchange, and when it was received/published. |
 | **Streaming / chunks** | Reading the catalog piece by piece during a run instead of loading it all into memory. |
-| **Bar** | Open/high/low/close/volume over a fixed interval, built from trades at ingest. |
+| **Bar** | Open/high/low/close/volume over a fixed interval, built from trades by nautilus during the run (an `INTERNAL` bar type), never stored. |
 | **Known gaps** | Per-source list of days confirmed missing at the source. The coverage check allows them and records them in provenance. See [[Data sources]]. |
 | **RPI trades** | Bybit's Retail Price Improvement trades, marked in its dumps. [[Deferred]]. |
 
@@ -83,7 +83,8 @@ Terms used across this wiki, grouped by topic.
 | **Settlement currency** | The currency the account and PnL are kept in (e.g. USDT). |
 | **Margin / leverage / liquidation** | Collateral held against a position; position size relative to it; forced closing when collateral runs out. |
 | **Carry** | Costs or income from holding a position rather than trading: funding on perps, rollover on FX, borrow fees and dividends on equities. |
-| **Carry module** | An asset class's nautilus `SimulationModule` that charges carry to the account and records it in the **carry ledger**. |
+| **Carry module** | A custom nautilus `SimulationModule` that charges carry nautilus doesn't cover itself (perp funding needs none). |
+| **Carry ledger** | Every carry payment of a run. For funding it's read from nautilus's `PositionAdjusted` (`Funding`) events. |
 | **Perpetual (perp)** | A futures contract with no expiry, kept close to the spot price by funding. |
 | **Funding** | Periodic payment between longs and shorts on a perp, `position size × mark price × funding rate`. |
 | **Mark price** | The exchange's fair-value price, used for funding, margin and liquidation instead of the last trade. |
@@ -94,23 +95,23 @@ Terms used across this wiki, grouped by topic.
 | Term | Meaning |
 |---|---|
 | **Mark-to-market equity** | Balance plus unrealized PnL of open positions, valued at the asset class's valuation price (mark price for perps). |
-| **Equity sampler** | The Actor that reads mark-to-market equity from the nautilus portfolio at a fixed interval (1h by default). |
+| **Equity snapshots** | Nautilus's own mark-to-market equity records: daily, plus every equity interval (1h by default) while a position is open. sbt2 reads them after the run. |
 | **Annualization** | Scaling returns and volatility to a yearly figure. The number of periods per year comes from the asset class's calendar (365 days for 24/7 markets). |
 | **Sharpe / Sortino / Calmar** | Return per unit of volatility; per unit of downside volatility only; per unit of max drawdown. |
 | **Max drawdown** | The largest fall from a peak in equity before a new peak. |
 | **Profit factor / expectancy** | Gross profit ÷ gross loss; average PnL per trade. |
 | **Turnover** | How much is traded relative to capital. |
 | **Benchmark** | What a strategy is compared against: buy-and-hold, equal-weight basket, external series, or none. Strategy metadata, not part of the run spec. |
-| **Tearsheet** | A one-page report of a run's performance, QuantStats-style. |
+| **Tearsheet** | A one-page report of a run's performance: nautilus's QuantStats-like tearsheet plus sbt2's own panels. |
 
 ## nautilus and infrastructure
 
 | Term | Meaning |
 |---|---|
-| **nautilus_trader** | The event-driven trading engine sbt2 is built on. Pinned to 1.231.0. |
+| **nautilus_trader** | The event-driven trading engine sbt2 is built on: v2, a Rust core with Python bindings (PyO3), pinned to an exact release. |
 | **`BacktestNode`** | nautilus's high-level, config-driven backtest runner, which streams data from the catalog. |
 | **Actor** | A nautilus component that receives events but doesn't trade. |
 | **`SimulationModule`** | nautilus's hook for adding custom behaviour to a simulated venue. |
-| **Asset class** | A plug-in defining instrument type, calendar, annualization, carry module, margin defaults, valuation price and buy-and-hold convention. See [[Asset classes]]. |
+| **Asset class** | A plug-in defining instrument type, calendar, annualization, carry, margin defaults, valuation price and buy-and-hold convention. See [[Asset classes]]. |
 | **Pre-flight** | [[Run]]'s checks before a run starts: data coverage and instrument types. No memory estimate; the per-run cap is the guard. |
 | **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. The per-run memory cap; a run over it is killed and the batch crashes with the error. |

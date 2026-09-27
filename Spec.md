@@ -4,7 +4,7 @@
 
 `spec.load(path, overrides) → list[ResolvedRunSpec]`: parse → expand → resolve → validate → hash.
 
-A resolved run spec **is a nautilus `BacktestRunConfig`** plus the few fields nautilus has no place for (split, segment, strategy import path). sbt2 has no config model of its own to translate into nautilus's.
+A resolved run spec **maps one-to-one onto a nautilus `BacktestRunConfig`**: plain data whose fields are nautilus's own config arguments, plus the few fields nautilus has no place for (split, segment, strategy import path). sbt2 has no config model of its own to translate; `run.execute` passes the fields straight to nautilus's constructors.
 
 ## Run spec
 
@@ -43,24 +43,25 @@ stop_pct = 0.02
 
 ## Resolve and hash
 
-Resolving replaces every name with its contents and builds the nautilus config directly:
+Resolving replaces every name with its contents, using nautilus's own argument names:
 - venue profile → a `BacktestVenueConfig`, plus the **asset class** it names;
 - symbol + venue → nautilus `InstrumentId` (e.g. `BTCUSDT` on `BYBIT` → `BTCUSDT-LINEAR.BYBIT`);
 - split name → dates, which become the `BacktestRunConfig` `start` / `end`;
 - warm-up → from the strategy's `warmup(params)`; the data configs' `start_time` is the segment start minus warm-up;
-- declared inputs → one `BacktestDataConfig` per data type;
+- declared inputs → one `BacktestDataConfig` per data type (bars → trades, plus the `INTERNAL` bar type the adapter subscribes to);
+- equity interval → `PortfolioConfig.snapshot_interval_ms`, with `use_mark_prices` from the asset class;
 - parameters → defaults filled in and validated against the strategy, then placed in the adapter's `ImportableStrategyConfig`;
 - risk guards → a `RiskEngineConfig` (see [[Strategy]]).
 
 Spec imports the strategy here **for metadata only** (parameter schema, defaults, warm-up). The **resolved** run spec is hashed, so the same hash always means the same backtest, even if someone edits a split or a venue profile.
 
-The hash is SHA-256 over the config's own JSON (`config.json()`), with the machine-only fields removed first: catalog path and `chunk_size`. Nautilus's built-in `config.id` hashes the full JSON, including those fields, so it can't be used as is.
+The hash is SHA-256 over the **resolved spec as canonical JSON** (sorted keys, enums by name, decimals as strings). Machine-only fields (catalog path, `chunk_size`) are never part of it. v2's config objects have no JSON form, and `BacktestRunConfig.id` is a random UUID, so nautilus can't hash it for us.
 
 Unknown or mistyped strategy parameters fail **before** anything runs, with a message listing the valid ones. Strategies are referenced by import path, so there's no registry to maintain and names can't silently collide. v1 had a duplicate registry key that made one strategy unreachable.
 
 ## Venue profiles
 
-A named venue profile in versioned config is **a `BacktestVenueConfig` written in TOML**, in nautilus's own schema, plus one sbt2 key: `asset_class`. Nautilus parses it and rejects unknown fields, so sbt2 has no venue schema or validation of its own. It selects nautilus built-ins:
+A named venue profile in versioned config is **`BacktestVenueConfig`'s own keyword arguments written in TOML**, plus one sbt2 key: `asset_class`. Spec turns enum names into nautilus enums and calls the constructor, which validates the values and rejects unknown fields, so sbt2 has no venue schema or validation of its own. It selects nautilus built-ins:
 
 | Concern | Nautilus built-in |
 |---|---|
@@ -68,14 +69,15 @@ A named venue profile in versioned config is **a `BacktestVenueConfig` written i
 | Fills | One of nautilus's fill models (`OneTickSlippageFillModel`, `SizeAwareFillModel`, `ProbabilisticFillModel`, …). With L2 data, market orders walk the real book. |
 | Latency | `LatencyModel` |
 | Margin | `StandardMarginModel` / `LeveragedMarginModel`, or a cash account |
-| Liquidation | venue config, where the asset class has it |
+| Liquidation | venue config (`liquidation_enabled`, `liquidation_trigger_ratio`, `liquidation_cancel_open_orders`), where the asset class has it |
+| Carry | perp funding is settled by the venue itself from streamed `FundingRateUpdate`s; `modules` holds a carry module only for an asset class nautilus doesn't cover |
 | Account | account type, settlement currency, netting or hedging, leverage, starting balance |
 
-Spec parses the profile into the nautilus config; [[Run]] passes it straight to `BacktestNode`. The asset class's **carry module** (e.g. funding) is added to the venue; see [[Asset classes]].
+Spec resolves the profile into the venue config; [[Run]] passes it straight to `BacktestNode`. See [[Asset classes]] for carry.
 
 Rules carried over from v1's mistakes:
 - Slippage is **never** folded into fees.
-- Bar strategies fill on the next bar, never the same one.
+- Bar strategies fill on the trades after the bar closes, never inside the bar that produced the signal.
 - Instruments are real specs, never guessed.
 
 ## Splits and segments

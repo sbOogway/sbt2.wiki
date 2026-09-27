@@ -16,8 +16,9 @@ Parked on purpose. Not forgotten.
 - Does `chunk_size` streaming handle `OrderBookDelta` + `TradeTick` correctly, including `F_LAST` batching across chunk boundaries? Planned as the first spike: stream a week of L2 for one symbol and measure peak memory.
 - Source-specific open items live on each source's page, e.g. [[Source Bybit]].
 - Does a per-run cgroup `MemoryMax` (e.g. via `systemd-run --user --scope`) work reliably for `run.batch`'s child processes? It applies per fresh process, which is why runs never reuse pool workers. It is the only memory guard (there's no pre-flight estimate). Measure the startup cost of a fresh interpreter + nautilus import per run, and pick default `memory.per_run` and chunk sizes from the L2 spike.
-- Is QuantStats compatible with Python 3.14 and current pandas?
 - Does `PortfolioConfig(use_mark_prices=True)` value positions from `MarkPriceUpdate` in a backtest as expected? Check against a hand computation in the first golden run.
 - Do brackets and `modify_order` on the simulated venue behave as the reconciler assumes, including partial fills of the entry?
 - Can nautilus read a day file with zero rows (e.g. a day without trades) named with the day's bounds? If not, such days go on the known-gaps list.
-- Watch for `snapshot_interval_ms` support in the Python runtime; when it lands, remove the equity sampler.
+- **Pick the nautilus pin:** the first v2 release whose Python catalog streams `FundingRateUpdate`. 2.0.0rc5 doesn't: its `BacktestNode` silently streams zero funding updates from the catalog. `develop` (rc6) adds it. Verify with the funding round-trip test before pinning.
+- Is streaming trades fast enough for bar strategies, now that bars are built at run time instead of stored? If not: an ingest step that replays trades through nautilus and stores its `INTERNAL` bars with `write_bars`, so the bar rules stay nautilus's own.
+- Does nautilus's tearsheet take custom panels (cost waterfall, per-instrument) through `register_chart` as expected when built offline with `create_tearsheet_from_stats`?

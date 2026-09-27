@@ -21,7 +21,7 @@ The engine is **a function, not a module**: `run.execute(resolved_spec, sink)` r
 
 The core never names a specific exchange or asset class. Two plug-in points carry everything specific:
 - **[[Data sources]]** (`sources/*`): how to fetch and parse one source's raw data, and its known data gaps.
-- **[[Asset classes]]** (`assets/*`): instrument type, calendar, annualization, carry module, margin defaults, valuation price, buy-and-hold convention.
+- **[[Asset classes]]** (`assets/*`): instrument type, calendar, annualization, carry (nautilus-native, or a custom module for a gap), margin defaults, valuation price, buy-and-hold convention.
 
 Each plug-in point defines its interface in its own package (`sources/base.py`, `assets/base.py`). Plug-ins depend only on nautilus. Modules that need one get it by name from the resolved run spec, never by importing a specific plug-in.
 
@@ -37,7 +37,7 @@ Each plug-in point defines its interface in its own package (`sources/base.py`, 
                           │  one fresh process per run
                           ▼
                   run: execute ◄── strategy (plain Python + adapter)
-                          │   ◄── venue profile + asset class carry module
+                          │   ◄── venue profile (nautilus settles carry)
                           ▼
              results: output sink ──► runs/{run_id}/ ──► summary written last
                                                                         │
@@ -74,7 +74,7 @@ data/
 ├── raw/          downloads, one folder per source, the source's own file names kept
 ├── catalog/      nautilus ParquetDataCatalog
 └── results/      default ResultStore backend
-    ├── runs/{run_id}/           one folder per run, written directly while it runs: equity, fills, positions, carry ledger, [orders] as parquet + the resolved run spec + summary.parquet (written last)
+    ├── runs/{run_id}/           one folder per run, written by the sink when the run ends: equity, fills, positions, carry ledger, [orders] as parquet + the resolved run spec + summary.parquet (written last)
     └── index                    DuckDB view over runs/*/summary.parquet; nothing writes to it
 ```
 
