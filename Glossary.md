@@ -108,7 +108,7 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
-| **nautilus_trader** | The event-driven trading engine sbt2 is built on: v2, a Rust core with Python bindings (PyO3), pinned to an exact release. |
+| **nautilus_trader** | The event-driven trading engine sbt2 is built on: v2, a Rust core with Python bindings (PyO3), pinned to an exact release (see [[Quality]]). |
 | **`BacktestNode`** | nautilus's high-level, config-driven backtest runner, which streams data from the catalog. |
 | **Actor** | A nautilus component that receives events but doesn't trade. |
 | **`SimulationModule`** | nautilus's hook for adding custom behaviour to a simulated venue. |
