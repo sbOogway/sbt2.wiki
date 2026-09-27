@@ -65,7 +65,7 @@ A named venue profile in versioned config is **`BacktestVenueConfig`'s own keywo
 
 | Concern | Nautilus built-in |
 |---|---|
-| Fees | `MakerTakerFeeModel` (rates from the instrument) or another fee model |
+| Fees | `MakerTakerFeeModel` or another fee model. Required: v2 rejects a venue without an explicit fee model, even a zero-fee one. |
 | Fills | One of nautilus's fill models (`OneTickSlippageFillModel`, `SizeAwareFillModel`, `ProbabilisticFillModel`, …). With L2 data, market orders walk the real book. |
 | Latency | `LatencyModel` |
 | Margin | `StandardMarginModel` / `LeveragedMarginModel`, or a cash account |
