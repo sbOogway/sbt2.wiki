@@ -4,7 +4,7 @@ The framework is source-agnostic, just as it is asset-class-agnostic (see [[Asse
 
 ## Known gaps
 
-Sources sometimes lack a day (e.g. a missing dump file). Each source keeps a **known-gaps list** in versioned config: (instrument, data type, day) entries confirmed as unavailable at the source. [[Run]]'s coverage check allows these days and records them in the run's provenance; any other missing day still fails the run. A gap is added to the list deliberately, never automatically.
+Sources sometimes lack a day (e.g. a missing dump file). Each source keeps a **known-gaps list** in versioned config: (instrument, data type, day) entries confirmed as unavailable at the source. [[Run]]'s coverage check allows these days and records them in the run's provenance; any other missing day still fails the run. A gap is added to the list deliberately, never automatically. A day the source serves with no rows is not a gap: ingest writes it as a zero-row file (see [[Data]]).
 
 | Source | Status | Page |
 |---|---|---|
