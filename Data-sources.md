@@ -13,7 +13,8 @@ Each adapter implements the `Source` protocol in `sources/base.py`. Other module
 | `instrument_snapshot(symbol, taken_on)` | a `RawFile` for today's instrument spec, named with the date it's taken on |
 | `instrument_id(symbol)` | the source's nautilus `InstrumentId` format |
 | `known_gaps` | the gaps below, as (instrument id, data type, day) |
-| parsers | raw files → nautilus types, for ingest |
+| `parse(path, data_type, instrument)` | a raw day file's records as nautilus types, in time order, for ingest; the instrument gives precisions and anything else the parser needs |
+| `parse_instrument(path)` | the instrument of a snapshot, with `ts_init` at the start of the day it was taken on |
 
 A `RawFile` is a path under the raw root plus its **origin**: either a URL that download fetches itself (a 404 means missing), or a coroutine returning the file's bytes, for data the source fetches from an API; it raises `MissingAtSourceError` when the source has nothing. Download stays source-agnostic either way: it owns scheduling, retries, `.part` files and the missing-days summary.
 

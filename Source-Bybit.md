@@ -23,7 +23,7 @@ Raw files go under `data/raw/bybit/linear/{SYM}/`, one per UTC day, dumps with B
 | Data | Raw file | Content |
 |---|---|---|
 | Trades | `trading/{SYM}{YYYY-MM-DD}.csv.gz` | the dump, as downloaded |
-| Instrument spec | `instrument/{SYM}{YYYY-MM-DD}.json` | nautilus `to_dict`, named with the day it was taken on |
+| Instrument spec | `instrument/{SYM}{YYYY-MM-DD}.json` | nautilus `to_dict`, named with the day it was taken on; `info` holds Bybit's `fundingInterval` (minutes) |
 | Funding rates | `funding/{SYM}{YYYY-MM-DD}.json` | nautilus `to_dict` records; the day's first record lacks `interval` |
 | Mark price | `mark_price/{SYM}{YYYY-MM-DD}.json` | the two kline responses, as returned |
 
@@ -34,9 +34,14 @@ Days Bybit doesn't serve (download reports them as missing) can be added to the 
 ## Parsing quirks
 
 - Instruments come from nautilus's Bybit HTTP client, which returns a ready `CryptoPerpetual` and needs **no API keys** (checked on 2.0.0rc5 and 2.0.0rc6.dev20260927). Its **margin is a placeholder** (10% initial and maintenance), so the source overwrites it before saving the snapshot with the lowest tier of the public `risk-limit` endpoint. In nautilus v2 instruments carry no fees: fees are set by the venue profile's fee model (see [[Spec]]), which holds Bybit's base rates.
-- A funding record without `interval` is completed from the instrument's funding interval at ingest; nautilus only settles funding on records that carry one.
-- Ingest checks that every funding `ts_event` is an exact multiple of its `interval` since the Unix epoch and fails loudly otherwise: nautilus silently skips a record off that grid (see [[Crypto perpetuals]]).
-- Trade timestamps are parsed from the string to keep exact nanoseconds.
+- Nautilus's `CryptoPerpetual` has **no funding interval**, so the snapshot also fetches `instruments-info` and keeps its `fundingInterval` (minutes) in the instrument's `info`.
+- A parsed instrument gets `ts_init` = the start (00:00 UTC) of the day its snapshot was taken on.
+- A funding record without `interval` is completed from the snapshot's `info["fundingInterval"]` by the parser; nautilus only settles funding on records that carry one.
+- The funding parser checks that every `ts_event` is an exact multiple of its `interval` since the Unix epoch and raises `FundingOffGridError` otherwise: nautilus silently skips a record off that grid (see [[Crypto perpetuals]]).
+- Trade timestamps are decimal epoch seconds with 3 or 4 fractional digits (`1585180818.434`); they are parsed from the string to keep exact nanoseconds. A day's dump is read whole (about 1M rows for BTC) and sorted stably by time, since older dumps run newest-first.
+- Aggressor side is the dump's `side` (`Buy`/`Sell`), trade id its `trdMatchID`, and `ts_init` = `ts_event`.
+- A mark-price kline is `[start, open, high, low, close]`, newest first. Each close becomes one `MarkPriceUpdate` stamped at the **end** of its minute (`start + 60 s`): that's when the close is known, so a backtest never sees it a minute early.
+- Prices are built at the instrument's `price_precision`, not with `make_price`: `make_price` rounds to `price_increment`, and mark prices fall between ticks (BTCUSDT mark 93396.41 on a 0.10 tick).
 - L2 is newline-delimited JSON: one `snapshot`, then `delta` messages. `ts_event` = `cts` (matching-engine time), `ts_init` = `ts` (push time).
 - Each L2 file ends with the next day's opening snapshot, which is trimmed off.
 - Nautilus's own `BybitOrderBookDeltaDataLoader` is not used. It loads a whole day into pandas (tens of GB for BTC), uses `ts` instead of `cts`, and never sets `F_LAST`.
@@ -53,11 +58,15 @@ Days Bybit doesn't serve (download reports them as missing) can be added to the 
 | httpx for sbt2's own REST calls | Nautilus v2 exposes no Python HTTP client; httpx honours proxies from the environment. |
 | Today's instrument spec, fail loudly on mismatch | History isn't served. A loud failure beats v1's guessed specs. |
 | Funding uses mark price | That's what Bybit charges on. |
+| Funding interval kept in the instrument snapshot's `info` | Nautilus's instrument has no field for it; a missing funding `interval` needs a source, and the snapshot is the dated spec. |
+| Mark price at the kline's close time | Stamping the close at the kline's open would leak a minute of future into a backtest. |
+| Trades sorted in memory, not reversed | Robust to any order in the dump; a day fits in memory. |
 
 ## Deferred and open
 
 Asset-class items (funding, liquidation) are on [[Crypto perpetuals]].
 
 
+- **Mark price at the day boundary:** stamped at the end of its minute, a day's last mark price lands at 00:00:00 of the next day, outside the day's catalog file bounds `[day start, day end − 1 ns]` (see [[Data]]). Ingest must move it to the next day's file, or the stamp becomes `start + 60 s − 1 ns`. To settle with ingest.
 - **RPI trades:** Retail Price Improvement trades are marked in the dump. Currently absent on perps, but present on spot.
 - **Depth-10 snapshots:** sampled top-of-book data for cheaper strategies. Add when a strategy needs it.
