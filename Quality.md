@@ -5,7 +5,7 @@ v1 had no lint, no type checking and no CI. v2 has all of them from day one.
 | Safeguard | Purpose |
 |---|---|
 | **Synthetic test data** | A small generated dataset, so tests run fast with no downloads. |
-| **Golden-run tests** | A fixed spec must keep producing the same numbers. This catches refactors or nautilus upgrades that change results. |
+| **Golden-run tests** | A fixed spec must keep producing the same numbers. This catches refactors or nautilus upgrades that change results. See *Golden-run tests* below. |
 | **Nautilus characterization tests** | Pin every nautilus behavior the design relies on, so a wheel upgrade names the assumption it broke. See *Nautilus characterization tests* below. |
 | **Funding round-trip test** | The hand-written funding-rate file must stream back through a `BacktestNode` as the same `FundingRateUpdate`s and settle the expected payment. See [[Data]]. Part of the characterization tests. |
 | **Book verification** | Replayed L2 deltas must match the next snapshot. See [[Data]]. |
@@ -35,7 +35,7 @@ with `"nautilus_trader==2.0.0rc6.dev20260927"` in the dependencies. CI installs 
 
 A nightly pin therefore expires. Before it ages out, move to a PyPI release, or bump to a newer nightly through the upgrade steps below.
 
-Upgrading: release candidates still change the API (rc5 → rc6 renamed methods and fee-model arguments), so upgrades are deliberate. Bump the pin, run `uv run pytest -m characterization` first, then the golden-run tests. A golden run includes funding, so a nautilus change to funding settlement fails CI.
+Upgrading: release candidates still change the API (rc5 → rc6 renamed methods and fee-model arguments), so upgrades are deliberate. Bump the pin, run `uv run pytest -m characterization` first, then the golden-run tests (`uv run pytest -m golden`). A golden run includes funding, so a nautilus change to funding settlement fails CI.
 
 ## Nautilus characterization tests
 
@@ -45,7 +45,7 @@ Each test protects a design decision. When one fails after an upgrade, the decis
 
 | Test file | Pinned behavior | Protects |
 |---|---|---|
-| `test_funding_settlement.py` | Funding = rate × **mark** notional, recorded as a `PositionAdjusted` (`FUNDING`); never settles without `interval`; settles **only when `ts_event` is an exact multiple of `interval` since the Unix epoch**; a position opened at the funding timestamp pays it, one opened 1 ns later doesn't | Native funding in [[Crypto perpetuals]], the carry ledger in [[Results]], funding ingest in [[Source Bybit]] |
+| `test_funding_settlement.py` | Funding = rate × **mark** notional, recorded as a `PositionAdjusted` (`FUNDING`); never settles without `interval`; settles **only when `ts_event` is an exact multiple of `interval` since the Unix epoch**; a position opened at the funding timestamp pays it, one opened 1 ns later doesn't; reversing a netting position moves its funding adjustments into a **position snapshot** | Native funding in [[Crypto perpetuals]], the carry ledger in [[Results]], funding ingest in [[Source Bybit]] |
 | `test_venue.py` | A venue without an explicit `fee_model` is refused; positions are valued at mark price by default and at quotes with `use_mark_prices=False` | Venue profiles in [[Spec]], valuation in [[Run]] |
 | `test_portfolio_snapshots.py` | The default equity curve snapshots at start, every UTC midnight and end; `equity_curve=False` turns it off; `snapshot_interval_ms` samples only while a position is open | Equity from portfolio snapshots in [[Run]] |
 | `test_internal_bars.py` | `INTERNAL` time bars built from trades close on the right edge, include a trade exactly on the boundary, and never emit the trailing partial bar | Bars built at run time in [[Data]] |
@@ -55,4 +55,15 @@ Each test protects a design decision. When one fails after an upgrade, the decis
 Findings from these tests that the design depends on:
 
 - **Funding timestamps must be exact.** A record that is off its epoch-aligned interval boundary, even by 1 ns, is never charged and nothing reports it. See [[Source Bybit]].
+- **Funding lives in position snapshots too.** After a netting reversal, the funding paid before the flip is only on the snapshot. See [[Run]].
 - **`dispose_on_completion=False` is required.** With the default, the run returns normally but the cache has no account, positions or funding adjustments. See [[Run]].
+
+## Golden-run tests
+
+They live in `tests/golden/` under the `golden` pytest marker and run in CI with the rest of the suite.
+
+- **Data:** their own synthetic catalog (`golden_catalog.py`), separate from the one the `execute` tests use. One BTCUSDT perp over five days: a trade and a mark price every minute at the same price, zigzagging every 20h on a slow uptrend, and funding every 8h on the epoch-aligned boundaries, cycling through positive and negative rates.
+- **Spec:** `ma_cross.toml` runs the toy moving-average crossover (`strategies.ma_cross:MovingAverageCross`, long/short, reversing on every cross) on the real `bybit_linear` venue profile. So a change to that profile's fees changes the golden numbers too.
+- **Run:** through `sbt2 run`, as a user would.
+- **Checked:** the summary's headline metrics, the carry ledger, the fills and the equity snapshots, against `ma_cross.json`. Strings (money, prices, timestamps) must match exactly and floats to a relative 1e-9. The test also requires at least one funding payment in the carry ledger.
+- **Updating:** after an intended change, `uv run pytest -m golden --update-golden` rewrites the JSON, and the diff shows what moved. A diff that isn't explained by the change is a bug.
