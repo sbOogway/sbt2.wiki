@@ -73,6 +73,8 @@ Every run records:
 
 The **result identity** is `(spec hash, git SHA, data fingerprint)`. See [[Results]].
 
+Once strategies live outside this repo, one git SHA no longer covers the code that ran; what replaces it is an open question for M8 (see [[Library#open-questions]]).
+
 ## Errors
 
 Typed errors: missing data, instrument/asset-class mismatch, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` stops the whole program with that error. Nothing here prints; it logs.

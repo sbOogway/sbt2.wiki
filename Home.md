@@ -4,6 +4,8 @@ sbt2 is a backtesting engine built on [nautilus_trader](https://nautilustrader.i
 
 It is **general-purpose**: data sources and asset classes plug in (see [[Data sources]] and [[Asset classes]]), and the core only sees nautilus types. It supports everything from bars to full L2 order book and trade data.
 
+The goal is a **published package**: a user installs sbt2, writes only a strategy, and sbt2 handles data, splits, optimisation and reporting. See [[Library]].
+
 The first use case is crypto perpetuals, documented on its own pages ([[Crypto perpetuals]], [[Source Bybit]]). The framework pages don't depend on it.
 
 ## Guiding principles
@@ -17,6 +19,7 @@ The first use case is crypto perpetuals, documented on its own pages ([[Crypto p
 ## Pages
 
 - [[Architecture]]: module map, data flow, dependency rules
+- [[Library]]: target design for sbt2 as a published package, and its open questions
 - [[C4 model]]: the architecture as C4 diagrams (context, containers, components, dynamic, deployment)
 - Plug-ins: [[Data sources]] · [[Asset classes]]
 - Modules: [[Data]] · [[Spec]] · [[Strategy]] · [[Run]] · [[Results]] · [[CLI]]
@@ -28,4 +31,4 @@ The first use case is crypto perpetuals, documented on its own pages ([[Crypto p
 
 ## Status
 
-Design phase. No code yet.
+M0 (foundations) and M1 (walking skeleton) are done; M2 (real data) is in progress. The engine milestones come first, then the library ones (M8 onwards, see [[Library]]).

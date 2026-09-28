@@ -2,6 +2,7 @@
 
 **Design**
 - [[Architecture]]
+- [[Library]]
 - [[C4 model]]
 - [[Glossary]]
 - [[Decisions]]

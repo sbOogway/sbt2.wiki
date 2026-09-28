@@ -62,14 +62,15 @@ What [[Spec]] reads from a strategy **without running it**:
 - the parameter schema and defaults (`Params`);
 - `warmup(params)`;
 - the declared inputs (`inputs(params)`);
-- an optional **default benchmark**, used by [[Results]] reports (not built yet).
+- an optional **default benchmark**, used by [[Results]] reports (not built yet);
+- the optimiser's **search space**, declared on the `Params` fields as `Annotated[..., Range(...)]` (planned for M9, see [[Library]]).
 
 ## Rules
 
 - **Any number of instruments:** a single-instrument strategy is just one symbol, not a separate base class.
 - **Bounded state only:** fixed-size buffers or nautilus indicators, never lists that grow for the whole run.
 - **One strategy per run.** Multi-strategy accounts are [[Deferred]].
-- **Strategies live in this repo**, in their own `strategies/` package next to the framework package.
+- **Strategies live in this repo**, in their own `strategies/` package next to the framework package. From M8 they live in the user's own installed package (see [[Library]]).
   - The framework never imports a specific strategy except through the import path in a run spec.
   - Port only strategies that have proven themselves.
 - **Keep logic out of the handlers.** Signal maths and sizing go in small pure functions or nautilus indicators that `on_bar` calls, so a strategy class doesn't grow into v1's god object.

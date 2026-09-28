@@ -33,12 +33,12 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Decision | Why |
 |---|---|
 | nautilus_trader **v2**, pinned to **`2.0.0rc6.dev20260927`**, a prebuilt `nightly` wheel from Nautech's package index | v2 is the Rust core with PyO3 bindings; v1 (Cython) only gets security fixes. v2 removes sbt2's custom funding module, equity sampler, direct-Arrow writer and QuantStats. rc5 (the latest on PyPI) can't stream funding rates from the catalog; this wheel can, verified end to end. The API still changes between release candidates, so the pin is exact. Move to 2.0.0rc6 from PyPI once it's released. A nightly, not a `develop` (`+run`) wheel: the index keeps only the latest develop build, which is how the first v2 pin (`dev20260927+18861`) disappeared, while nightlies stay for 30 publication dates. Replaces the earlier 1.231.0 pin. |
-| Three segments (train / validation / test), each run separately | Comparable metrics, and no leakage through carried-over positions or equity. |
-| Segments are fixed dates in versioned config | v1's fractional split moved whenever more data was downloaded. |
+| Three segments (train / validation / test), each run separately | Comparable metrics, and no leakage through carried-over positions or equity. **Under review**: the segments must be re-mapped onto in-sample / out-of-sample, see [[Library#open-questions]]. |
+| Segments are fixed dates in versioned config | v1's fractional split moved whenever more data was downloaded. **Under review** for the `Splitter` design, see [[Library#open-questions]]. |
 | The engine is a function, `run.execute`, not a module; `run.batch` orchestrates | `execute` stays testable in-process without a module boundary; pre-flight and processes sit next to it in one module. |
 | Hash the resolved spec, not names | Editing a split or venue profile must change the hash. |
 | Splits: explicit UTC dates, half-open, embargo as a checked minimum gap | No off-by-one at boundaries; the embargo can't be silently broken. |
-| Splits are global | Comparable across universes. Editing a split changes the resolved-spec hash, so old results stay distinguishable. |
+| Splits are global | Comparable across universes. Editing a split changes the resolved-spec hash, so old results stay distinguishable. **Under review**, see [[Library#open-questions]]. |
 | Warm-up declared by the strategy from its params | Warm-up follows the parameters; it can't be forgotten in the spec. |
 | Stop-loss / take-profit are nautilus brackets | Real resting orders, where v1 emulated stops at the bar close. Nautilus links entry and exits (OTO/OCO) and cancels the other exit; no order linking in sbt2. |
 | Risk: nautilus `RiskEngine` and trading state, plus drawdown and exposure guards | Order limits and the kill switch already exist in nautilus. Only what it lacks is custom, and it acts through the trading state. |
@@ -48,7 +48,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Asset classes and data sources are plug-ins | The core stays general; the first use case (crypto perps) lives on its own pages. |
 | High-level `BacktestNode` with streaming | Config-driven, and streams natively, which is essential for L2 memory safety. |
 | One isolated process per run, parallel batches | A crash or out-of-memory kills one run, not the program. |
-| run_id is a UUIDv7, plus spec hash, git SHA (with a dirty flag) and data fingerprint | Unique, time-sortable ids; framework and strategies share one repo, so one SHA covers all the code. |
+| run_id is a UUIDv7, plus spec hash, git SHA (with a dirty flag) and data fingerprint | Unique, time-sortable ids; framework and strategies share one repo, so one SHA covers all the code. **Under review** once strategies leave the repo, see [[Library#open-questions]]. |
 | Seed in the run spec with a fixed default | Random fill models stay reproducible. |
 | One strategy per run | Keeps things simple. Multi-strategy accounts are deferred. |
 | Venue profile names the venue and its nautilus asset and instrument class; spec files name instruments by full nautilus `InstrumentId` | One place decides the asset profile; mismatched instruments fail the pre-flight instrument check. Nautilus can't build venue-specific ids (e.g. Bybit's `-LINEAR`) from a bare symbol, so sbt2 doesn't either. |
@@ -68,6 +68,28 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Strategies are nautilus `Strategy` subclasses on a thin sbt2 base, and submit their own orders | sbt2 only targets nautilus. The earlier plain-Python pipeline (`decide(state)` → intents → sizing → risk → reconciler → adapter) mirrored what nautilus already provides, and every nautilus feature (brackets, timers, modify) would have needed a new intent type and adapter code. The base adds only metadata, bar subscriptions and the warm-up gate; logic stays out of the god object by keeping signal and sizing maths in small pure functions. Replaces plain-Python strategies, decoupling level A, intents, the reconciler and the adapter. |
 | Declared inputs are nautilus `BarSpecification`s | No sbt2 wrapper type; the base builds the `INTERNAL` `BarType` for each instrument. |
 | Asset profiles are keyed by nautilus's `AssetClass` + `InstrumentClass` | Every nautilus instrument already carries both (a `CryptoPerpetual` is `CRYPTOCURRENCY` / `SWAP`), so there are no made-up names, and the sbt2 record (`AssetProfile`) doesn't shadow nautilus's `AssetClass` enum. |
+
+## Library
+
+Target design, built from M8 on. Details in [[Library]].
+
+| Decision | Why |
+|---|---|
+| sbt2 becomes a package published on PyPI; the user writes only a strategy | sbt2 is a helper for backtesting your own strategies, not a repo you clone and edit. Replaces "strategies live in this repo" from M8 on. |
+| Python API and CLI + spec files on equal footing, over one core | Notebooks and scripts want a function; batches and reproducible runs want files. Neither is a thin afterthought. |
+| Strategies keep the full nautilus API; no sbt2 facade | Same reason as "Strategies are nautilus `Strategy` subclasses" above: a facade rebuilds what nautilus provides. |
+| Splits are `Splitter` objects; `Holdout` first, walk-forward later | One interface lets new schemes (walk-forward, cross-validation) arrive without changing the backtest API. |
+| Pluggable optimiser, grid search built in | Grid covers the common case; Optuna and others plug in without sbt2 depending on them. Replaces "Optimizer" in [[Deferred]]. |
+| Search space on the `Params` fields with `Annotated[..., Range(...)]` | The strategy file stays self-contained: defaults and ranges sit side by side. |
+| Objective is a named metric or a callable | Built-in names keep results comparable; a callable covers custom scores. |
+| Out-of-sample is locked, run once | Re-running OOS after every tweak turns it into in-sample without anyone noticing. |
+| A strategy version is the hash of the user's whole top-level package plus `Params`; lineage by class qualified name | Catches edits in helper modules, which a hash of the strategy's own file would miss. |
+| A new version is refused on an OOS its lineage already saw, unless explicitly overridden; the result is then marked contaminated | Deliberate reuse stays possible, but never silent. |
+| Data is fetched automatically on run | The user shouldn't manage downloads and ingests to run a backtest. |
+| One configurable root, `SBT2_HOME` (default `~/.local/share/sbt2`); built-in config ships in the package | Paths relative to the working directory break once sbt2 is installed elsewhere; data downloaded once serves every project. |
+| Sources and venue profiles are entry-point plug-ins; Bybit built in | Other packages can add venues and sources without a release of sbt2. |
+| Output: `Report` object, HTML tearsheet, CLI summary table | For notebooks, for judging a strategy, and for the terminal. |
+| Published against a stable `nautilus-trader` from PyPI | A published package can't carry the Nautech index pin to its users. |
 
 ## Analysis
 

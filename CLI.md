@@ -19,7 +19,7 @@
 | `--log-file PATH` | global | Also write the `sbt2` log to a file. |
 | `--data PATH` | `run`, `download`, `ingest` | The data root: raw files live in `PATH/raw`, the catalog in `PATH/catalog` and results in `PATH/results`. Default `data`. |
 
-Venue profiles are read from `config/venues.toml`, relative to the working directory.
+Venue profiles are read from `config/venues.toml`, relative to the working directory. From M8 they ship inside the package and the data root becomes `SBT2_HOME` (see [[Library]]).
 
 Until `batch` exists (see [[Run]]), `sbt2 run` executes its one run **in-process**: it loads the spec, opens a sink from the default [[Results]] store with the repo's provenance and calls `execute`. On failure it logs the traceback and exits with status 1.
 

@@ -12,7 +12,13 @@ Terms used across this wiki, grouped by topic.
 | **Embargo** | A gap of unused time between train and validation. Nothing is traded or measured in it, so validation doesn't start on days that are nearly copies of train's last days (same regime, same volatility, positions still open). In sbt2 it's a minimum gap that [[Spec]] checks. |
 | **Warm-up** | Data streamed before a segment starts so indicators have history. Orders are blocked during warm-up and nothing in it is measured. Declared by the strategy from its parameters. |
 | **Leakage / look-ahead** | Any way information from the future, or from data you shouldn't see, reaches a decision. It makes results look better than they can be. |
-| **Walk-forward** | Repeating train → validation over rolling windows through history instead of one fixed split. [[Deferred]]. |
+| **Walk-forward** | Repeating train → validation over rolling windows through history instead of one fixed split. Planned for M10, see [[Library]]. |
+| **Holdout** | A split into one in-sample and one out-of-sample part. The first `Splitter`. See [[Library]]. |
+| **Splitter** | The interface that divides a backtest's period into parts (holdout, walk-forward, …). See [[Library]]. |
+| **OOS lock** | sbt2 runs a strategy's out-of-sample part once; a later version of the same lineage is refused on it without an explicit override. See [[Library]]. |
+| **Lineage** | All versions of one strategy class, keyed by its qualified name. |
+| **Package hash** | Hash of every module in the strategy's top-level package, plus its `Params`. Identifies a strategy version for the OOS lock. |
+| **Contaminated** | Marks an out-of-sample result produced after an earlier version of the lineage had already seen that period. |
 | **Survivorship bias** | Testing only on instruments that still exist today, silently skipping the ones that died or were delisted. It inflates cross-sectional results. |
 | **Point-in-time universe** | The set of instruments that actually existed at each moment in history. Removes survivorship bias. [[Deferred]]. |
 
@@ -56,6 +62,8 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
+| **Search space** | The values the optimiser may try for each parameter, declared on the `Params` fields with `Range`. See [[Library]]. |
+| **Objective** | What the optimiser ranks candidates by: a named metric or a function of a run's result. |
 | **Strategy base** | `sbt2.strategy.Strategy`: a thin subclass of nautilus's `Strategy` that every strategy extends. It adds parameters, warm-up and inputs readable without running, bar subscriptions and the warm-up gate. See [[Strategy]]. |
 | **Warm-up gate** | The base drops orders submitted before the segment start, so a strategy's logic and indicators warm up without trading. |
 | **Engine** | `run.execute`: runs one backtest in the current process. A function in [[Run]], not a module. |
@@ -109,5 +117,6 @@ Terms used across this wiki, grouped by topic.
 | **Actor** | A nautilus component that receives events but doesn't trade. |
 | **`SimulationModule`** | nautilus's hook for adding custom behaviour to a simulated venue. |
 | **Asset class / asset profile** | A plug-in (`AssetProfile`) for one nautilus `AssetClass` + `InstrumentClass` pair, e.g. `CRYPTOCURRENCY` / `SWAP`: instrument type, calendar, annualization, carry, margin defaults, valuation price and buy-and-hold convention. See [[Asset classes]]. |
+| **Root (`SBT2_HOME`)** | The one directory holding an installed sbt2's data and results; overridable per project or call. See [[Library]]. |
 | **Pre-flight** | [[Run]]'s checks before a run starts: data coverage and instrument types. No memory estimate; the per-run cap is the guard. |
 | **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. The per-run memory cap; a run over it is killed and the batch crashes with the error. |

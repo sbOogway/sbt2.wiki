@@ -4,12 +4,12 @@ Parked on purpose. Not forgotten.
 
 | Item | Notes |
 |---|---|
-| `research` module | Added when the optimizer lands, on top of [[Run]]'s `batch`; notebook loaders stay in [[Data]]. |
-| Optimizer | Will live in `research`, built on parallel batches. |
-| Walk-forward | Will generate rolling splits, reusing [[Spec]]'s split machinery. |
+| `research` module | Notebook loaders stay in [[Data]]. Where the optimiser lives is decided in M9. |
 | Delisted symbols / point-in-time universes | Needed to remove survivorship bias in cross-sectional strategies. Until then, cross-sectional runs carry a warning. |
 | Multi-strategy accounts | Several strategies sharing one account. |
 | More asset classes and data sources | Added as plug-ins; see [[Asset classes]] and [[Data sources]]. |
+
+The optimiser (M9) and walk-forward (M10) are no longer deferred; they are planned in [[Library]]. Its open design questions are listed there.
 
 ## Open verification items
 

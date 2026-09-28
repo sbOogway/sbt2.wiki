@@ -65,7 +65,7 @@ cli     ─► everything
 - `ingest` is the only writer to the catalog. Everyone else reads through `data`.
 - `run.execute` knows nothing about processes, the CLI or where the sink writes.
 - Strategies use nautilus directly, but never reach the engine or the node; they see only what a nautilus `Strategy` sees.
-- Concrete strategies live in this repo, in `strategies/`, next to the framework package. The framework reaches them only through the import path in a run spec, never by importing one directly.
+- Concrete strategies live in this repo, in `strategies/`, next to the framework package. The framework reaches them only through the import path in a run spec, never by importing one directly. From M8 they live in the user's own package instead (see [[Library]]).
 
 ## Default on-disk layout
 
@@ -79,6 +79,8 @@ data/
 ```
 
 Config that defines backtests (splits, venue profiles, per-source known gaps) is versioned in the repo, as are the run settings (memory budget, per-run cap, chunk sizes). All paths are configurable. `data/` is never committed.
+
+From M8, built-in config ships inside the package, and data and results live under one configurable root (`SBT2_HOME`). See [[Library]].
 
 ## Key concepts
 

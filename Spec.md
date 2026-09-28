@@ -96,6 +96,8 @@ Rules carried over from v1's mistakes:
 
 ## Splits and segments
 
+**Under review:** the [[Library]] design passes a `Splitter` (e.g. `Holdout`) to each backtest instead of naming a split from config. How the rules below carry over is an open question, to settle at the start of M3 (see [[Library#open-questions]]).
+
 Splits are **fixed calendar dates**, never fractions of the loaded data, and live in versioned config:
 
 ```toml
