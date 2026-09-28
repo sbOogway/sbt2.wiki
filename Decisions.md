@@ -51,7 +51,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | run_id is a UUIDv7, plus spec hash, git SHA (with a dirty flag) and data fingerprint | Unique, time-sortable ids; framework and strategies share one repo, so one SHA covers all the code. |
 | Seed in the run spec with a fixed default | Random fill models stay reproducible. |
 | One strategy per run | Keeps things simple. Multi-strategy accounts are deferred. |
-| Venue profile names the venue and its nautilus asset and instrument class; resolve maps symbols to `InstrumentId` | One place decides the asset profile; mismatched instruments fail the pre-flight instrument check. |
+| Venue profile names the venue and its nautilus asset and instrument class; spec files name instruments by full nautilus `InstrumentId` | One place decides the asset profile; mismatched instruments fail the pre-flight instrument check. Nautilus can't build venue-specific ids (e.g. Bybit's `-LINEAR`) from a bare symbol, so sbt2 doesn't either. |
 | Resolving lives in spec; spec imports strategies for metadata only | Parse, expand, resolve and hash were split between spec and runner. Parameter validation and warm-up need the metadata; strategy code only runs in the child process. |
 | `run.execute` writes through an output sink interface, straight into the run's folder; no staging | Streaming output without the engine knowing about storage. Staging and commit were more work than they're worth. |
 | Fresh process per run, never a reused worker | The cgroup memory cap applies per process, and no nautilus global state leaks between runs. |

@@ -14,7 +14,7 @@ A run spec is **the complete description of one backtest: everything needed to r
 |---|---|
 | Which strategy? | `strategies.orb:Orb` (an import path, not a registry name) |
 | With which parameters? | `lookback = 20`, `stop_pct = 0.02` |
-| On which instruments? | `BTCUSDT` (a symbol; resolved to a nautilus `InstrumentId` using the venue profile's venue) |
+| On which instruments? | `BTCUSDT-LINEAR.BYBIT` (a full nautilus `InstrumentId`) |
 | Over which period? | split `main_v1`, segment `train` |
 | On which simulated exchange? | venue profile `bybit_linear` |
 | Capital, seed | `capital = 10000`, `seed = 42` |
@@ -30,7 +30,7 @@ You write specs as TOML. A file may contain **lists**, and is then expanded into
 
 ```toml
 strategy = "strategies.orb:Orb"
-symbols  = ["BTCUSDT", "ETHUSDT"]    # 2
+instruments = ["BTCUSDT-LINEAR.BYBIT", "ETHUSDT-LINEAR.BYBIT"]    # 2
 split    = "main_v1"
 segment  = "train"
 venue    = "bybit_linear"
@@ -45,7 +45,7 @@ stop_pct = 0.02
 
 Resolving replaces every name with its contents, using nautilus's own argument names:
 - venue profile → a `BacktestVenueConfig`, plus the **asset profile** for the nautilus `asset_class` and `instrument_class` it names;
-- symbol + venue → nautilus `InstrumentId` (e.g. `BTCUSDT` on `BYBIT` → `BTCUSDT-LINEAR.BYBIT`);
+- instruments → nautilus `InstrumentId` with `InstrumentId.from_str`; spec files carry full ids because nautilus has no function that builds venue-specific ids from a bare symbol, and an instrument whose venue isn't the venue profile's `name` fails;
 - split name → dates, which become the `BacktestRunConfig` `start` / `end`;
 - warm-up → from the strategy's `warmup(params)`; the data configs' `start_time` is the segment start minus warm-up;
 - declared inputs → one `BacktestDataConfig` per data type (bars → trades; the strategy base subscribes to the `INTERNAL` bar type built from each declared `BarSpecification`);
@@ -114,4 +114,4 @@ embargo    = "7d"                           # minimum gap, checked
 
 ## Errors
 
-Typed errors: unknown parameter (the strategy API's `UnknownParameterError`), unknown split or venue profile, embargo too short.
+Typed errors: unknown parameter (the strategy API's `UnknownParameterError`), unknown split or venue profile, instrument on another venue, embargo too short.
