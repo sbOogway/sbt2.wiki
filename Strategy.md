@@ -17,7 +17,7 @@ The base adds only what the rest of sbt2 needs:
 | `Params`: a dataclass whose fields are the parameter schema and defaults (default: `NoParams`) | [[Spec]] validates parameters and hashes them without running the strategy |
 | `warmup(params)`: a classmethod returning a `timedelta` (default 0) | [[Spec]] streams data from `part start − warm-up` |
 | `inputs(params)`: a classmethod returning nautilus `BarSpecification`s, e.g. `1-MINUTE-LAST` | [[Spec]] loads only the declared data |
-| Subscriptions: `on_start` subscribes to `BarType(instrument, spec, INTERNAL)` for every instrument × declared spec | bars are aggregated at run time from trades |
+| Subscriptions: `on_start` subscribes to `BarType(instrument, spec, INTERNAL)` for every instrument × declared spec, or on a candle run to its composite form `…-INTERNAL@1-MINUTE-EXTERNAL`. Nautilus delivers either under the standard type, which `bar_types()` returns | bars are aggregated at run time from trades or 1-minute candles, and the strategy's code is the same for both |
 | `self.params`, `self.instrument_ids` | built from the run's config |
 | **Warm-up gate**: `submit_order` and `submit_order_list` drop orders while `self.warming_up`, i.e. before the part's start | nothing is traded before the part; the strategy's logic and indicators still run during warm-up |
 
@@ -38,7 +38,7 @@ A subclass that overrides `on_start` calls `super().on_start()`. `close_position
 
 ## Configuration
 
-nautilus builds the strategy from its import path. [[Spec]] and [[Run]] call `importable_config(StrategyRun(strategy, instruments, params, trade_start))`, which returns an `ImportableStrategyConfig`.
+nautilus builds the strategy from its import path. [[Spec]] and [[Run]] call `importable_config(StrategyRun(strategy, instruments, params, trade_start, aggregated_from))`, which returns an `ImportableStrategyConfig`. `aggregated_from` is `"1-MINUTE-EXTERNAL"` on a candle run and `None` on a trades run.
 
 Nautilus v2 passes that config through JSON primitives: a `Decimal` or `datetime` arrives as a string. So:
 - the strategy receives a primitive `RunConfig`, with `trade_start` as an ISO string;

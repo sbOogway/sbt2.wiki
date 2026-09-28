@@ -31,7 +31,7 @@ Funding rates and mark prices are downloaded by the source and ingested into the
 
 ## Liquidation
 
-Nautilus's simulated venue checks maintenance margin on every data event, but it prices open positions **only at the top-of-book quote** (bid for longs, ask for shorts), not at mark price. A run that streams trades and mark prices but no quotes, which is every bar strategy on trades, can therefore **never liquidate**. Instead nautilus logs a warning for every trade while a position is open. Pinned by the characterization test `test_liquidation.py` (see [[Quality]]).
+Nautilus's simulated venue checks maintenance margin on every data event, but it prices open positions **only at the top-of-book quote** (bid for longs, ask for shorts), not at mark price. A run that streams trades and mark prices but no quotes, which is every bar strategy, on trades or on candles, can therefore **never liquidate**. Instead nautilus logs a warning for every trade while a position is open. Pinned by the characterization test `test_liquidation.py` (see [[Quality]]).
 
 - The crypto-perp default is **liquidation off**. A run can turn it on with `liquidation = true` in its spec (see [[Spec]]), and pre-flight refuses that unless the run streams quotes (see [[Run]]).
 - With liquidation off, a position whose equity falls below maintenance margin stays open, and equity can go negative. Treat a run that gets near zero equity as blown.

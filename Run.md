@@ -32,7 +32,7 @@ There is no memory estimate. The per-run cap in `batch` is the only memory guard
 
 ### Rules
 
-- **Declared inputs drive fills.** The venue's book type follows what the strategy declared: a bar strategy streams trades, gets its bars built by nautilus (`INTERNAL` bar types) and fills on the trades after the bar closes; a strategy that declares L2 fills against the book. L2 is never loaded for a strategy that didn't ask for it.
+- **Declared inputs drive fills.** The venue's book type follows what the strategy declared. A bar strategy streams trades or 1-minute candles, as its `bars` key says, and gets its bars built by nautilus. On trades it fills on the trades from the bar's close on. On candles it fills through nautilus's bar execution, with the venue's defaults: one fill per order at a candle price (a market order at the close of the last candle), with no trade-level liquidity. A strategy that declares L2 fills against the book. L2 is never loaded for a strategy that didn't ask for it.
 - **Warm-up:** data is streamed from before the part's start and orders are blocked until the start. The duration comes from the strategy.
 - **Data outside the resolved window is never streamed.**
 

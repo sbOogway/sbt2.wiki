@@ -53,7 +53,7 @@ C4Container
     Boundary(disk, "Root ($SBT2_HOME) on local disk", "default ~/.local/share/sbt2") {
       ContainerDb(settings, "Run settings", "settings.toml", "Memory budget, per-run cap, chunk sizes; optional")
       ContainerDb(raw, "Raw files", "raw/", "Downloads with the source's own file names")
-      ContainerDb(catalog, "Catalog", "nautilus ParquetDataCatalog", "Instruments, L2 deltas, trades, funding and mark prices; one file per instrument, type, day. No bars: nautilus builds them from trades at run time")
+      ContainerDb(catalog, "Catalog", "nautilus ParquetDataCatalog", "Instruments, L2 deltas, trades, 1-minute candles, funding and mark prices; one file per instrument, type, day. Nautilus builds the declared bars from trades or candles at run time")
       ContainerDb(results, "Results store", "parquet + DuckDB view", "runs/{run_id} with a summary each; index = view over summaries")
     }
   }

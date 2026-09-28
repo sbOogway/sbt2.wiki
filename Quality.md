@@ -67,6 +67,7 @@ Findings from these tests that the design depends on:
 They live in `tests/golden/` under the `golden` pytest marker and run in CI with the rest of the suite.
 
 - **Data:** their own synthetic catalog (`golden_catalog.py`), separate from the one the `execute` tests use. One BTCUSDT perp over five days: a trade and a mark price every minute at the same price, zigzagging every 20h on a slow uptrend, and funding every 8h on the epoch-aligned boundaries, cycling through positive and negative rates.
+- **Candles:** the golden catalog also holds a flat 1-minute candle a minute at the trades' price, for `ma_cross_candles.toml`, the same spec with `bars = "candles"`. It settles the same funding; it fills at the last candle's close, and it enters an hour later, since the trades run gets a one-trade bar at the data start.
 - **Spec:** `ma_cross.toml` runs the toy moving-average crossover (`MovingAverageCross`, long/short, reversing on every cross; a test fixture, not shipped in the package) on the real `bybit_linear` venue profile. So a change to that profile's fees changes the golden numbers too.
 - **Run:** through `sbt2 run`, as a user would.
 - **Checked:** the summary's headline metrics, the carry ledger, the fills and the equity snapshots, against `ma_cross.json`. Strings (money, prices, timestamps) must match exactly and floats to a relative 1e-9. The test also requires at least one funding payment in the carry ledger.
@@ -89,4 +90,12 @@ Measured on a 20-core, 23 GB machine (January 2025 plus warm-up, 33 days, 76.1M 
 | `sbt2 ingest` | 2 min 28 s | 6.8 GB, on the busiest day (see [[Data]]) |
 | `sbt2 run` (71.7M engine iterations) | 54 s, about 1.5M trades/s | 1.2 GB |
 
-That is fast enough to keep building bars at run time (see [[Decisions]]). Before liquidation was turned off for runs without quotes, the same run took 2 min 27 s and logged 18.5M warnings (see [[Crypto perpetuals]]).
+`btcusdt_month_candles.toml` runs the same month with `bars = "candles"`, under the same checks:
+
+| Step | Wall time | Peak RSS |
+|---|---|---|
+| `sbt2 download --type Bar` | 3.4 s | 0.3 GB |
+| `sbt2 ingest --type Bar` | 0.7 s | 0.2 GB |
+| `sbt2 run` | 1.3 s | 0.4 GB |
+
+Both are fast enough to keep building bars at run time (see [[Decisions]]). Before liquidation was turned off for runs without quotes, the same run took 2 min 27 s and logged 18.5M warnings (see [[Crypto perpetuals]]).

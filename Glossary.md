@@ -52,7 +52,8 @@ Terms used across this wiki, grouped by topic.
 | **`F_SNAPSHOT` / `F_LAST`** | nautilus flags on book deltas: part of a snapshot, and last delta of a batch (the book is consistent after it). |
 | **`ts_event` / `ts_init`** | nautilus timestamps: when the event happened at the exchange, and when it was received/published. |
 | **Streaming / chunks** | Reading the catalog piece by piece during a run instead of loading it all into memory. |
-| **Bar** | Open/high/low/close/volume over a fixed interval, built from trades by nautilus during the run (an `INTERNAL` bar type), never stored. |
+| **Bar** | Open/high/low/close/volume over a fixed interval, built by nautilus during the run (an `INTERNAL` bar type) from trades or from 1-minute candles. |
+| **Candle** | A 1-minute bar as the source serves it (an `EXTERNAL` bar type), stored in the catalog and stamped 1 ns before its close. The only bars that are stored. |
 | **Known gaps** | Per-source list of days confirmed missing at the source. The coverage check allows them and records them in provenance. See [[Data sources]]. |
 | **RPI trades** | Bybit's Retail Price Improvement trades, marked in its dumps. [[Deferred]]. |
 

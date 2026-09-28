@@ -20,10 +20,12 @@ A run spec is **the complete description of one backtest: everything needed to r
 | Capital, seed | `capital = "10000 USDT"` (nautilus money, becomes the venue's `starting_balances`), `seed = 42` |
 | Equity sampling | `equity_interval = "1h"` (default) |
 | Liquidation | `liquidation = true` or `false`; overrides the venue profile's `liquidation_enabled` |
+| What bars are built from | `bars = "trades"` (default) or `"candles"` |
 
 - It contains no results, output paths, report options or storage locations. Anything that doesn't change the backtest stays out, so it can't change the hash. The **benchmark** is therefore not in the run spec: it's strategy metadata, overridable when generating a report (see [[Results]]).
 - The equity interval *is* in the run spec, because it changes the output.
 - `liquidation` is a venue argument, so it's hashed. Pre-flight refuses `liquidation = true` on a run that streams no quotes (see [[Run]]).
+- `bars` changes the streamed data types, so it changes the hash. With `"candles"`, only time bars of whole minutes on `LAST` prices can be built; any other declared bar (sub-minute, tick, volume or value bars, `BID` / `ASK` / `MID`) fails resolving with `CandleBarError`.
 - The **seed** has a fixed default, so random fill models stay reproducible. It goes into the fill model's `random_seed`, the only place nautilus takes one; without a fill model it changes nothing, not even the hash.
 
 ## Spec files and batches
@@ -53,7 +55,7 @@ Resolving replaces every name with its contents, using nautilus's own argument n
 - instruments → nautilus `InstrumentId` with `InstrumentId.from_str`; spec files carry full ids because nautilus has no function that builds venue-specific ids from a bare symbol, and an instrument whose venue isn't the venue profile's `name` fails;
 - split and part → the part's dates, which become the `BacktestRunConfig` `start` / `end`;
 - warm-up → from the strategy's `warmup(params)`; the data configs' `start_time` is the part's start minus warm-up;
-- declared inputs → one `BacktestDataConfig` per data type (bars → trades; the strategy base subscribes to the `INTERNAL` bar type built from each declared `BarSpecification`);
+- declared inputs → one `BacktestDataConfig` per data type: bars → trades, or with `bars = "candles"` → `Bar` with each instrument's 1-minute candle bar type in `bar_types`. The strategy base subscribes to the bar type built from each declared `BarSpecification` (see [[Strategy]]);
 - equity interval → `PortfolioConfig.snapshot_interval_ms`, with `use_mark_prices` from the asset class (the asset profile's `portfolio_config`);
 - parameters → defaults filled in and validated against the strategy by the strategy API's `resolve_params`, then placed in the strategy's `ImportableStrategyConfig`;
 - risk guards → a `RiskEngineConfig` (see [[Strategy]]).
@@ -97,7 +99,7 @@ Spec resolves the profile into the venue config; [[Run]] passes it straight to `
 
 Rules carried over from v1's mistakes:
 - Slippage is **never** folded into fees.
-- Bar strategies fill on the trades after the bar closes, never inside the bar that produced the signal.
+- Bar strategies fill at the close of the bar that produced the signal or later, never at a price from inside it.
 - Instruments are real specs, never guessed.
 
 ## Splits
@@ -118,4 +120,4 @@ Splits are `Splitter` objects, part of the run spec, not named in config. `Split
 
 ## Errors
 
-Typed errors: unknown spec key (listing the valid ones), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind or venue profile, venue profile without a `source`, fractions that aren't positive or add up to 1 or more, dates outside the period or out of order, fractions mixed with dates, instrument on another venue.
+Typed errors: unknown spec key (listing the valid ones), unknown `bars` value (`UnknownBarSourceError`), a declared bar candles can't build (`CandleBarError`), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind or venue profile, venue profile without a `source`, fractions that aren't positive or add up to 1 or more, dates outside the period or out of order, fractions mixed with dates, instrument on another venue.
