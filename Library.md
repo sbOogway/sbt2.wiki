@@ -1,12 +1,10 @@
 # Library
 
-**Target design: sbt2 as a published package.** A user installs sbt2 from PyPI, writes only a strategy, and sbt2 handles the rest: data, venue config, splits, optimisation, the out-of-sample lock, running and reporting.
-
-**Status:** planned for after the engine milestones (M8 onwards, see *Milestones* below). Until then strategies live in this repo and the rest of this wiki describes the engine as it is built. Where this page replaces an earlier decision, [[Decisions]] says so.
+**sbt2 is a published package.** A user installs it from PyPI, writes only a strategy in their own package, and sbt2 handles the rest: data, venue config, splits, optimisation, the out-of-sample lock, running and reporting. This page is the user's view; the module pages hold the details.
 
 ## What the user writes
 
-A nautilus strategy on the sbt2 base, in their own package, and nothing else:
+A nautilus strategy on the sbt2 base, and nothing else:
 
 ```python
 from dataclasses import dataclass
@@ -26,49 +24,92 @@ class Trend(Strategy[TrendParams]):
     ...  # plain nautilus from here on
 
 
-report = backtest(
+tuned = backtest(
     Trend,
     instruments=["BTCUSDT-LINEAR.BYBIT"],
     period=("2021-01-01", "2025-01-01"),
-    split=Holdout(oos=0.3),
+    split=Holdout(oos=0.25),
     optimise=Grid(objective="sharpe"),
+)
+final = backtest(
+    Trend,
+    instruments=["BTCUSDT-LINEAR.BYBIT"],
+    period=("2021-01-01", "2025-01-01"),
+    split=Holdout(oos=0.25),
+    params=tuned.best_params,
+    part="out-of-sample",
 )
 ```
 
-The names above show the shape, not a final API.
+`sbt2 run spec.toml` does the same from a spec file (see [[Spec]]).
 
-## Design
+## Front-ends
 
-| Area | Design |
-|---|---|
-| **Front-ends** | A Python API (`backtest(...)`) and the CLI with spec files, **on equal footing**: two front-ends over one core, and every feature exists in both. In a spec file, anything that plugs in (strategy, optimiser, custom objective) is an import path, as strategies are today. |
-| **Strategies** | Full nautilus, as today (see [[Strategy]]): no sbt2 facade over the trading API. They live in the user's own installed package; sbt2 reaches them only through the class or its import path. |
-| **Splits** | A `Splitter` interface passed to a backtest. `Holdout` (one in-sample and one out-of-sample part) comes first; `WalkForward(train, test, step)` and others are later implementations of the same interface. |
-| **Optimisation** | A pluggable optimiser interface; grid search is built in, others (e.g. Optuna) plug in. The **search space** is declared on the `Params` fields with `Annotated[..., Range(...)]`, so the strategy file is self-contained. The **objective** is a named sbt2 metric (`"sharpe"`) or any `Callable[[RunResult], float]`. The optimiser searches only in-sample. |
-| **OOS lock** | Out-of-sample runs **once**. A strategy version is identified by a hash of the user's **whole top-level package** plus its `Params`; versions of one class form a **lineage** keyed by the class's qualified name. If an earlier version in the lineage already saw an OOS period, a new version is refused on it unless the user passes an explicit override, and that result is permanently marked **contaminated**. |
-| **Data** | Fetched automatically on run: missing days are downloaded and ingested before the backtest starts. The user never calls `ingest`. |
-| **Storage** | One configurable **root** (`SBT2_HOME`, default `~/.local/share/sbt2`) holds data and results; a project or a single call can override it. Built-in venue and source config ships inside the package. |
-| **Plug-ins** | Sources and venue profiles are discovered through **entry points**. Bybit ships built in; other packages register more. Extends [[Data sources]] and [[Asset classes]]. |
-| **Output** | A `Report` object in Python (metrics, equity, trades as DataFrames, per split), an HTML tearsheet (see [[Results]]) and a CLI summary table per split. |
-| **Publishing** | PyPI, against a **stable** `nautilus-trader` release on PyPI. The Nautech index and its dev pins can't be carried by a published package: `[tool.uv.sources]` doesn't reach the projects that depend on sbt2. |
+The Python API (`sbt2.backtest`) and the [[CLI]] with spec files are **two front-ends on equal footing** over one core, the `api` module (see [[Architecture]]). Every feature exists in both. Where Python passes an object (the strategy class, a custom objective, a third-party optimiser), a spec file names it by import path.
 
-## Open questions
+## Strategies
 
-To settle when the milestone that needs them starts, not before.
+Full nautilus, as described on [[Strategy]]; sbt2 puts no facade over the trading API. Strategies live in the user's own installed package, and sbt2 reaches them only through the class passed to `backtest` or the import path in a spec file.
 
-| Question | Why it's open | Settle by |
-|---|---|---|
-| **Is there a persisted run store?** | The OOS lock needs a durable record of every OOS run (package hash, lineage, period) under the root, and arguably the result that used it up. A persisted run store wasn't chosen as an output, and whether today's parquet `ResultStore` stays is undecided. | M9 |
-| **How do walk-forward and the lock combine?** | Every walk-forward test window is out-of-sample too; locking all of them would block tuning. One option: `Holdout` outside, walk-forward inside the in-sample part, and only the final holdout locked. That would make a `Splitter` return folds with **roles** (train, test, locked holdout) rather than date pairs. | M3 (the interface), M10 |
-| **Fixed dates or a fraction of the period?** | [[Spec]] splits are fixed dates in versioned config, because v1's fraction of the *loaded data* moved when more data arrived. `Holdout(oos=0.3)` is a fraction of an explicit `period`, which doesn't move, but splits would no longer be named, global and versioned. Train / validation / test and the embargo need re-mapping onto in-sample / out-of-sample. | M3 |
-| **What is a result's code identity?** | Provenance uses one git SHA because framework and strategies share this repo. Outside it, a result needs the sbt2 version plus the user package's hash, and the dirty-tree flag has no equivalent. | M8 |
-| **Does renaming a class escape the lock?** | Lineage follows the qualified name, so renaming or moving the class starts a new lineage. Leaning towards accepting and documenting it: the lock guards against honest mistakes, not deliberate cheating. | M9 |
+## Splits
+
+A split divides a backtest's `period` into two parts, **in-sample** and **out-of-sample**, and every run covers one part. Splits are `Splitter` objects; `Holdout` is the first:
+- `Holdout(oos=0.25)`: the last quarter of the period is out-of-sample;
+- `Holdout(oos_start="2024-01-01")`: out-of-sample starts on that date.
+
+Either way the split resolves to dates, and the dates are hashed. There is no embargo: in-sample ends where out-of-sample starts. See [[Spec]].
+
+`WalkForward(train, test, step)` (M10) is another `Splitter`. Its rolling windows lie **inside in-sample**: each tunes on its train window and scores on its test window. Those windows serve as validation and are not locked.
+
+## Optimisation
+
+- The **search space** is declared on the `Params` fields with `Annotated[..., Range(...)]`, so the strategy file is self-contained. Lists in a spec file override it.
+- The **optimiser** is pluggable. Grid search is built in; others (e.g. Optuna) plug in through the same interface.
+- The **objective** is a named sbt2 metric (`"sharpe"`) or any `Callable[[RunResult], float]`.
+- The optimiser tunes and ranks **in-sample only**. Every candidate is a stored run.
+
+## The out-of-sample lock
+
+The final out-of-sample part is judged **once per strategy**, so it can't quietly turn into in-sample.
+- **Lineage:** all versions of a strategy class, keyed by its qualified name (`my_strats.trend:Trend`).
+- **Version:** a hash of every module in the user's top-level package, recorded with each run (see *code identity* in [[Run]]).
+- An out-of-sample run is refused when its dates overlap an out-of-sample period its lineage already ran on, whichever version or parameters did it. Moving the boundary therefore doesn't escape the lock.
+- `reuse_oos=True` (`--reuse-oos`) overrides the refusal. The result is then marked **contaminated** for good, naming the earlier runs.
+- The lock reads the results store: an out-of-sample run counts from the moment it starts, and it can't be deleted (see [[Results]]).
+- **Renaming or moving the class starts a new lineage** and escapes the lock. That is accepted: the lock guards against honest mistakes, not deliberate cheating.
+
+## Data
+
+Fetched automatically. Before a run starts, missing days are downloaded and ingested from the source its venue profile names; the user never calls `download` or `ingest`. The commands stay for filling the catalog ahead of time. See [[Run]].
+
+## Storage and config
+
+- One **root** holds everything a user's runs produce: `SBT2_HOME`, default `~/.local/share/sbt2`, overridable per project (`--root`) or per call (`root=`). Data downloaded once serves every project. Layout on [[Architecture]].
+- Venue profiles, source config and known gaps **ship inside the package** that provides them: sbt2 itself for Bybit, or a plug-in package.
+- Run settings (memory budget, per-run cap, chunk sizes) have built-in defaults, overridable in `settings.toml` under the root.
+
+## Plug-ins
+
+Sources and venue profiles are discovered through **entry points** (`sbt2.sources`, `sbt2.venues`). Bybit is registered the same way from inside sbt2, and other packages add more without a release of sbt2. See [[Data sources]].
+
+## Output
+
+- A **`Report`** object from `backtest`: metrics, equity, trades and fills as DataFrames, and for an optimisation the candidates and `best_params`.
+- An **HTML tearsheet** on demand (see [[Results]]).
+- A **summary table** printed by `sbt2 run`: headline metrics per part.
+- Every run is also kept in the results store, where `sbt2 runs` lists it.
+
+## Publishing
+
+sbt2 is published on **PyPI** and depends on a **stable** `nautilus-trader` release from PyPI. A published package can't carry the Nautech index pin: `[tool.uv.sources]` doesn't reach the projects that depend on sbt2. Releases are cut from tags by a Woodpecker pipeline (see [[Quality]]).
 
 ## Milestones
 
+The engine milestones (M2–M7) come first; the library ones follow.
+
 | Milestone | Delivers |
 |---|---|
-| M8: Installable library | the configurable root and packaged config, no top-level `strategies` package in the wheel, the `backtest()` API with `Report`, automatic data |
+| M8: Installable library | the root and packaged config, no top-level `strategies` package in the wheel, the `backtest()` API with `Report`, automatic data |
 | M9: Optimisation and the OOS lock | `Range` on `Params`, the optimiser interface with grid search, objectives, the lock |
 | M10: Walk-forward and plug-ins | `WalkForward`, entry-point plug-ins for sources and venue profiles |
-| M11: PyPI release | stable nautilus from PyPI, a tag-driven release pipeline in Woodpecker |
+| M11: PyPI release | stable nautilus from PyPI, the tag-driven release pipeline |

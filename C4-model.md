@@ -18,14 +18,14 @@ In C4, a *container* is anything that runs or holds data on its own: a process, 
 C4Context
   title System context: sbt2
 
-  Person(researcher, "Researcher", "Writes strategies and spec files, runs backtests, reads reports")
+  Person(researcher, "Researcher", "Writes strategies in their own package, runs backtests from Python or the CLI, reads reports")
 
-  System(sbt2, "sbt2", "Backtesting framework on nautilus_trader, with its strategies: data pipeline, splits, isolated runs, stored results")
+  System(sbt2, "sbt2", "Backtesting package on nautilus_trader: data pipeline, splits, optimisation, out-of-sample lock, isolated runs, stored results")
 
   System_Ext(source, "Data source", "e.g. Bybit public dumps and REST API: trades, L2, instrument specs, funding, mark price")
   System_Ext(bench, "External benchmark", "Optional series supplied as a file")
 
-  Rel(researcher, sbt2, "Runs CLI commands and notebook loaders")
+  Rel(researcher, sbt2, "Calls sbt2.backtest, runs CLI commands and notebook loaders")
   Rel(sbt2, source, "Downloads raw data", "HTTPS")
   Rel(sbt2, bench, "Reads for reports")
 
@@ -44,26 +44,31 @@ C4Container
   System_Ext(source, "Data source", "e.g. Bybit")
 
   System_Boundary(sbt2, "sbt2") {
-    Container(parent, "sbt2 CLI (parent process)", "Python", "download, ingest, spec loading, pre-flight, batch orchestration, reports")
-    Container(child, "Backtest process", "Python + nautilus_trader v2", "One fresh process per run, under a cgroup memory cap. Runs run.execute with a strategy from strategies/")
+    Container(parent, "sbt2 parent process", "Python API or CLI", "download, ingest, spec loading, pre-flight, the out-of-sample lock, batch orchestration, optimisation, reports")
+    Container(child, "Backtest process", "Python + nautilus_trader v2", "One fresh process per run, under a cgroup memory cap. Runs run.execute with the user's strategy")
     Container(notebook, "Notebook", "Jupyter + pandas", "Research through the data loaders")
-    ContainerDb(config, "Versioned config", "TOML in the repo", "Splits, venue profiles, per-source known gaps, run settings")
+    Container(userpkg, "Strategy package", "the user's Python package", "Strategies on the sbt2 base, installed next to sbt2")
+    ContainerDb(config, "Packaged config", "TOML inside sbt2 and plug-in packages", "Venue profiles, source config, known gaps")
 
-    Boundary(disk, "data/ on local disk", "never committed") {
-      ContainerDb(raw, "Raw files", "data/raw", "Downloads with the source's own file names")
+    Boundary(disk, "Root ($SBT2_HOME) on local disk", "default ~/.local/share/sbt2") {
+      ContainerDb(settings, "Run settings", "settings.toml", "Memory budget, per-run cap, chunk sizes; optional")
+      ContainerDb(raw, "Raw files", "raw/", "Downloads with the source's own file names")
       ContainerDb(catalog, "Catalog", "nautilus ParquetDataCatalog", "Instruments, L2 deltas, trades, funding and mark prices; one file per instrument, type, day. No bars: nautilus builds them from trades at run time")
       ContainerDb(results, "Results store", "parquet + DuckDB view", "runs/{run_id} with a summary each; index = view over summaries")
     }
   }
 
-  Rel(researcher, parent, "sbt2 commands")
+  Rel(researcher, parent, "sbt2.backtest or sbt2 commands")
   Rel(researcher, notebook, "Explores ideas")
   Rel(parent, source, "Fetches", "HTTPS")
   Rel(parent, child, "Spawns with a resolved run spec", "systemd-run")
   Rel(parent, config, "Reads")
+  Rel(parent, settings, "Reads")
+  Rel(parent, userpkg, "Reads strategy metadata")
+  Rel(child, userpkg, "Imports the strategy")
   Rel(parent, raw, "Writes, then ingests")
   Rel(parent, catalog, "Only writer; reads coverage")
-  Rel(parent, results, "Queries, deletes")
+  Rel(parent, results, "Queries, deletes; the lock reads out-of-sample runs")
   Rel(child, catalog, "Streams the run's window")
   Rel(child, results, "Writes its run folder and summary via the sink")
   Rel(notebook, catalog, "Reads via loaders")
@@ -95,12 +100,12 @@ C4Component
     }
   }
 
-  Boundary(disk, "data/ on local disk") {
-    ContainerDb(raw, "Raw files", "data/raw")
+  Boundary(disk, "Root on local disk") {
+    ContainerDb(raw, "Raw files", "raw/")
     ContainerDb(catalog, "Catalog", "ParquetDataCatalog")
   }
 
-  Rel(researcher, cli, "download, ingest, data status")
+  Rel(researcher, cli, "download, ingest, data status (optional: runs fetch missing data)")
   Rel(cli, download, "download")
   Rel(cli, ingest, "ingest")
   Rel(cli, catalogread, "data status")
@@ -129,33 +134,42 @@ C4Component
 
   Container_Boundary(parent, "sbt2 parent process") {
     Component(cli, "cli", "Python", "Thin commands. No logic")
+    Component(api, "api", "Python", "sbt2.backtest: the core both front-ends call")
+    Component(optimise, "optimise", "Python", "Optimiser interface, grid search, objectives; ranks in-sample candidates")
     Boundary(mspec, "spec", "module") {
       Component(spec, "spec", "Python", "Parse, expand, resolve, hash. Splits, venue profiles")
     }
     Boundary(mrun, "run", "module") {
       Component(batch, "batch", "Python", "Fresh process per run, memory caps, parallelism = budget / per-run cap. Crashes on any failure")
-      Component(preflight, "preflight", "Python", "Coverage, instrument type")
+      Component(preflight, "preflight", "Python", "Fetch missing data, coverage, instrument type, out-of-sample lock")
     }
     Boundary(mresults, "results", "module") {
       Component(store, "store", "ResultStore interface", "Sinks, summaries, index view, queries, delete")
-      Component(report, "report", "Python", "Nautilus tearsheets plus sbt2 panels, comparisons, benchmarks")
+      Component(report, "report", "Python", "Report object, nautilus tearsheets plus sbt2 panels, comparisons, benchmarks")
       Component(metrics, "metrics", "pure functions", "Returns, risk, trades, costs, exposure")
     }
     Boundary(mdata, "data", "module") {
-      Component(catalogread, "catalog", "Python", "Coverage, instrument types, benchmark prices")
+      Component(catalogread, "catalog", "Python", "Coverage, instrument types, benchmark prices; download and ingest for missing days")
     }
   }
 
-  Boundary(disk, "data/ on local disk") {
+  Boundary(disk, "Root on local disk") {
     ContainerDb(results, "Results store", "parquet + DuckDB")
   }
 
+  Rel(researcher, api, "sbt2.backtest")
   Rel(researcher, cli, "run, report, runs")
-  Rel(cli, spec, "load")
-  Rel(cli, batch, "run")
+  Rel(cli, api, "run")
   Rel(cli, report, "report, runs")
+  Rel(api, spec, "load")
+  Rel(api, batch, "run")
+  Rel(api, optimise, "optimise")
+  Rel(api, report, "Report")
+  Rel(optimise, batch, "Candidates")
+  Rel(optimise, store, "Ranks by objective")
   Rel(batch, preflight, "Checks each run")
-  Rel(preflight, catalogread, "Coverage, types")
+  Rel(preflight, catalogread, "Fetch, coverage, types")
+  Rel(preflight, store, "Earlier out-of-sample runs")
   Rel(batch, child, "Spawns")
   Rel(batch, store, "Sink per run")
   Rel(store, metrics, "Headline metrics at finalize")
@@ -177,13 +191,13 @@ C4Component
 
   Container_Boundary(child, "Backtest process") {
     Component(execute, "run.execute", "function", "Runs the resolved BacktestRunConfig on a BacktestNode")
-    Component(node, "BacktestNode", "nautilus", "Streams declared inputs in chunks, from segment start minus warm-up to end")
+    Component(node, "BacktestNode", "nautilus", "Streams declared inputs in chunks, from part start minus warm-up to end")
     Component(sink, "Output sink", "interface from results", "Called once at the end: equity, carry, reports; finalize writes the summary")
     Component(venue, "Simulated venue", "nautilus built-ins", "Fee, fill, latency and margin models, liquidation, brackets, funding settlement at mark price")
     Component(riskengine, "RiskEngine", "nautilus", "Order limits, trading state (kill switch)")
     Component(portfolio, "Portfolio", "nautilus", "Mark-to-market valuation, equity snapshots")
 
-    Component(strategy, "Strategy", "nautilus Strategy on the sbt2 base, from strategies/", "Bar handlers, sizing, orders and brackets; warm-up gate drops orders before the segment")
+    Component(strategy, "Strategy", "nautilus Strategy on the sbt2 base, from the user's package", "Bar handlers, sizing, orders and brackets; warm-up gate drops orders before the part")
     Component(risk, "Risk guards", "sbt2", "Drawdown and exposure caps; trip the trading state")
   }
 
@@ -206,7 +220,7 @@ C4Component
 
 ## 4. Dynamic: `sbt2 run`
 
-What happens for `sbt2 run spec.toml`, in order.
+What happens for `sbt2 run spec.toml`, in order. `sbt2.backtest` takes the same path from `api` on.
 
 ```mermaid
 C4Dynamic
@@ -223,10 +237,10 @@ C4Dynamic
   ContainerDb(results, "Results store", "parquet + DuckDB")
 
   Rel(researcher, cli, "sbt2 run spec.toml")
-  Rel(cli, spec, "Parse, expand, resolve, hash")
-  Rel(cli, batch, "Resolved run specs")
+  Rel(cli, spec, "Parse, expand, resolve, hash (via api)")
+  Rel(cli, batch, "Resolved run specs (via api)")
   Rel(batch, preflight, "Check each run")
-  Rel(preflight, catalog, "Coverage, types")
+  Rel(preflight, catalog, "Fetch missing days, coverage, types; OOS lock")
   Rel(batch, child, "Spawn, at most budget / per-run cap at once")
   Rel(child, catalog, "Stream the run's window")
   Rel(child, results, "Write the run folder through the sink; summary last")
@@ -248,16 +262,16 @@ C4Deployment
 
   Deployment_Node(ws, "Local machine", "Linux") {
     Deployment_Node(session, "User session", "systemd --user") {
-      Container(parent, "sbt2 parent process", "Python", "CLI, orchestration")
+      Container(parent, "sbt2 parent process", "Python", "Python API or CLI, orchestration")
       Container(notebook, "Notebook", "Jupyter")
       Deployment_Node(scope, "Transient scope, one per run", "systemd-run --user --scope, cgroup MemoryMax") {
         Container(child, "Backtest process", "Python + nautilus_trader 2.0.0rc6.dev20260927")
       }
     }
-    Deployment_Node(disk, "Local disk", "data/, never committed") {
-      ContainerDb(raw, "Raw files", "data/raw")
-      ContainerDb(catalog, "Catalog", "data/catalog")
-      ContainerDb(results, "Results store", "data/results")
+    Deployment_Node(disk, "Local disk", "root: $SBT2_HOME, default ~/.local/share/sbt2") {
+      ContainerDb(raw, "Raw files", "raw/")
+      ContainerDb(catalog, "Catalog", "catalog/")
+      ContainerDb(results, "Results store", "results/")
     }
     Deployment_Node(podman, "Rootless podman compose", "/opt/woodpecker") {
       Container(wpserver, "Woodpecker server", "v3")
@@ -270,7 +284,11 @@ C4Deployment
   }
 
   Deployment_Node(github, "GitHub", "github.com") {
-    Container(repo, "sbOogway/sbt2", "git", "Framework, strategies and this wiki")
+    Container(repo, "sbOogway/sbt2", "git", "The sbt2 package and this wiki")
+  }
+
+  Deployment_Node(pypi, "PyPI", "pypi.org") {
+    Container(dist, "sbt2", "wheel", "Published from tags by the release pipeline")
   }
 
   Rel(parent, child, "Spawns")
@@ -281,6 +299,7 @@ C4Deployment
   Rel(repo, wpserver, "Webhooks")
   Rel(wpserver, wpagent, "Pipelines")
   Rel(wpagent, repo, "Clones, reports status")
+  Rel(wpagent, dist, "Publishes releases")
 
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="2")
 ```

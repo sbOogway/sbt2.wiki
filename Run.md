@@ -6,23 +6,24 @@ Three parts:
 
 | Part | Job |
 |---|---|
-| `preflight` | Coverage and instrument checks, before anything starts. |
+| `preflight` | Fetches missing data, runs the coverage and instrument checks and enforces the out-of-sample lock, before anything starts. |
 | `execute` | **One backtest, in the current process** (the engine). Resolved spec + output sink in. Knows nothing of processes, batches or storage. |
 | `batch` | Fresh processes, memory caps, parallelism. |
 
-Tests call `execute` directly with a temp-folder sink; the CLI calls `batch`.
+Tests call `execute` directly with a temp-folder sink; `api` and `optimise` call `batch`.
 
 ## preflight
 
-1. **Coverage check** via [[Data]], answered by nautilus's catalog from its file names: every instrument must have every declared data type on every trading day of the asset class's calendar in `[start − warm-up, end)`. Days on the source's **known-gaps list** (see [[Data sources]]) are allowed and recorded in provenance. Any other missing day fails the run *before* it starts, with a clear message.
+1. **Fetch and coverage** via [[Data]]: every instrument must have every declared data type on every trading day of the asset class's calendar in `[start − warm-up, end)`, answered by nautilus's catalog from its file names. Missing days are first **downloaded and ingested** from the source the venue profile names. Days on the source's **known-gaps list** (see [[Data sources]]) are allowed and recorded in provenance. Any other day still missing fails the run *before* it starts, with a clear message.
 2. **Instrument check:** every instrument must be covered by the run's asset profile, i.e. its own nautilus `asset_class` and `instrument_class` match the profile's (`AssetProfile.covers`).
-3. **Snapshot check:** the segment length divided by the equity interval must fit nautilus's snapshot buffer (see *Equity* below).
+3. **Snapshot check:** the part's length divided by the equity interval must fit nautilus's snapshot buffer (see *Equity* below).
+4. **Out-of-sample lock**, for an out-of-sample run only: the results store is asked for earlier out-of-sample runs of the same **lineage** (the strategy's qualified name) whose dates overlap this one, from any version and with any parameters. If there are any, the run is refused, naming them. `reuse_oos` (`--reuse-oos`) overrides this, and the run's summary is then marked **contaminated**, naming the earlier runs. A run counts from the moment it starts, when its folder and resolved spec are written, so a crashed out-of-sample run counts too. Renaming or moving the class starts a new lineage; see [[Library]].
 
 There is no memory estimate. The per-run cap in `batch` is the only memory guard; see *Memory safety* below.
 
 ## execute
 
-1. **Build the `BacktestRunConfig`** from the resolved spec (see [[Spec]]): the venue, data configs for the strategy's **declared inputs only** over `[segment start − warm-up, segment end)`, the strategy's `ImportableStrategyConfig` (see [[Strategy]]), the risk engine config and the portfolio config (valuation price and equity interval). `execute` adds only the machine settings: catalog path, `chunk_size`, and `dispose_on_completion=False` so the results can be read after the run. With nautilus's default (`True`) the run still succeeds, but the engine cache comes back empty: no account, positions or funding adjustments (pinned in [[Quality]]).
+1. **Build the `BacktestRunConfig`** from the resolved spec (see [[Spec]]): the venue, data configs for the strategy's **declared inputs only** over `[part start − warm-up, part end)`, the strategy's `ImportableStrategyConfig` (see [[Strategy]]), the risk engine config and the portfolio config (valuation price and equity interval). `execute` adds only the machine settings: catalog path, `chunk_size`, and `dispose_on_completion=False` so the results can be read after the run. With nautilus's default (`True`) the run still succeeds, but the engine cache comes back empty: no account, positions or funding adjustments (pinned in [[Quality]]).
 2. **Run** it with nautilus's high-level `BacktestNode`, streaming data from the catalog in chunks.
 3. **Hand the output to the sink, once, at the end.** Everything comes from nautilus: the equity series from the portfolio's snapshots, the carry ledger from the positions' funding adjustments (current positions **and position snapshots**, see below), and nautilus's own reports (`generate_fills_report`, `generate_positions_report`, `generate_account_report`, and optionally `generate_orders_report`). Then finalize. No metrics are computed here. The sink interface lives in [[Results]]; `execute` never knows where it writes.
 
@@ -31,7 +32,7 @@ There is no memory estimate. The per-run cap in `batch` is the only memory guard
 ### Rules
 
 - **Declared inputs drive fills.** The venue's book type follows what the strategy declared: a bar strategy streams trades, gets its bars built by nautilus (`INTERNAL` bar types) and fills on the trades after the bar closes; a strategy that declares L2 fills against the book. L2 is never loaded for a strategy that didn't ask for it.
-- **Warm-up:** data is streamed from before the segment start and orders are blocked until the start. The duration comes from the strategy.
+- **Warm-up:** data is streamed from before the part's start and orders are blocked until the start. The duration comes from the strategy.
 - **Data outside the resolved window is never streamed.**
 
 ### Equity
@@ -40,7 +41,7 @@ There is no memory estimate. The per-run cap in `batch` is the only memory guard
 
 - `PortfolioConfig.equity_curve` (on by default) records a snapshot when the account opens, at every UTC midnight and at shutdown. `snapshot_interval_ms`, set from the run spec's equity interval (**1h by default**, finer for strategies like L2 market making), adds snapshots while a position is open. After the run, `execute` reads them with `portfolio.snapshots(account_id)`.
 - Open positions are valued by the portfolio at the asset class's **valuation price**. For mark price (perps) the asset class sets `PortfolioConfig(use_mark_prices=True)` (see [[Asset classes]]).
-- While flat, equity only changes at fills, so [[Results]] forward-fills the snapshots onto a regular grid aligned to the segment start and drops warm-up.
+- While flat, equity only changes at fills, so [[Results]] forward-fills the snapshots onto a regular grid aligned to the part's start and drops warm-up.
 - Nautilus keeps at most 1,000,000 snapshots per account (a ring buffer), which is over 110 years at 1h. A run that would exceed it at its interval fails pre-flight.
 
 ### Memory safety
@@ -56,25 +57,24 @@ The streaming **chunk size** is fixed per data type in the run settings (see bel
 3. **Finish.** The child's sink computes the headline metrics and writes the run's summary last (see [[Results]]); the run then shows in `sbt2 runs list`. The parent writes nothing to the store.
 4. **On any failure, the program crashes.** If a run fails for any reason (strategy error, data error, out of memory), `batch` stops the other runs and exits with the error, naming the failed run and its folder. No retries, no cleanup. A failed run has no summary, so it doesn't show up in `sbt2 runs list`; its partial folder stays on disk for inspection until you delete it.
 
-A batch is any list of run specs: segments, parameters, symbols or strategies. Runs execute in parallel, one fresh process each, at most **`memory.budget ÷ memory.per_run`** at a time. Each child writes only its own run folder.
+A batch is any list of run specs: parts, parameters, symbols, strategies or an optimiser's candidates. Runs execute in parallel, one fresh process each, at most **`memory.budget ÷ memory.per_run`** at a time. Each child writes only its own run folder.
 
 ### Run settings
 
-Machine settings that never change results, so they're not in the run spec: `memory.budget` (total for a batch), `memory.per_run` (the cgroup cap of each child) and the chunk size per data type. They live in versioned config with sensible defaults.
+Machine settings that never change results, so they're not in the run spec: `memory.budget` (total for a batch), `memory.per_run` (the cgroup cap of each child) and the chunk size per data type. They have built-in defaults, overridable in `settings.toml` under the root (see [[Architecture]]).
 
 ## Provenance
 
 Every run records:
 - **run_id**: a UUIDv7, unique per execution and time-sortable
 - **spec hash** of the resolved spec
-- the **git SHA** of the repo (framework and strategies live in it together), with a dirty-tree flag
+- the **code identity**: the sbt2 version, the nautilus version and a hash of every module in the strategy's top-level package. The package hash covers uncommitted edits by construction, so there's no dirty-tree flag.
+- the strategy's **lineage** (its qualified name) and part, for the out-of-sample lock
 - a **data fingerprint** from the catalog files in the run's window and its instruments (see [[Data]]), plus any known-gap days it skipped
 - the settlement currency, the seed and the universe of instruments
 
-The **result identity** is `(spec hash, git SHA, data fingerprint)`. See [[Results]].
-
-Once strategies live outside this repo, one git SHA no longer covers the code that ran; what replaces it is an open question for M8 (see [[Library#open-questions]]).
+The **result identity** is `(spec hash, code identity, data fingerprint)`. See [[Results]].
 
 ## Errors
 
-Typed errors: missing data, instrument/asset-class mismatch, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` stops the whole program with that error. Nothing here prints; it logs.
+Typed errors: missing data, instrument/asset-class mismatch, out-of-sample already seen, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` stops the whole program with that error. Nothing here prints; it logs.

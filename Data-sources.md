@@ -18,11 +18,11 @@ Each adapter implements the `Source` protocol in `sources/base.py`. Other module
 
 A `RawFile` is a path under the raw root plus its **origin**: either a URL that download fetches itself (a 404 means missing), or a coroutine returning the file's bytes, for data the source fetches from an API; it raises `MissingAtSourceError` when the source has nothing. Download stays source-agnostic either way: it owns scheduling, retries, `.part` files and the missing-days summary.
 
-Source config is versioned in `config/sources.toml`, one table per source.
+A source ships its config inside the package that provides it (sbt2 itself for Bybit) and registers under the `sbt2.sources` **entry point**, so another package can add a source without a release of sbt2.
 
 ## Known gaps
 
-Sources sometimes lack a day (e.g. a missing dump file). Each source keeps a **known-gaps list** in versioned config (`known_gaps` in its `config/sources.toml` table, e.g. `{ symbol = "BTCUSDT", data = "trades", day = 2020-03-25 }`): (instrument, data type, day) entries confirmed as unavailable at the source. [[Run]]'s coverage check allows these days and records them in the run's provenance; any other missing day still fails the run. A gap is added to the list deliberately, never automatically. A day the source serves with no rows is not a gap: ingest writes it as a zero-row file (see [[Data]]).
+Sources sometimes lack a day (e.g. a missing dump file). Each source keeps a **known-gaps list** in its shipped config (`known_gaps`, e.g. `{ symbol = "BTCUSDT", data = "trades", day = 2020-03-25 }`): (instrument, data type, day) entries confirmed as unavailable at the source. [[Run]]'s coverage check allows these days and records them in the run's provenance; any other missing day still fails the run. A gap is added to the list deliberately, never automatically. A day the source serves with no rows is not a gap: ingest writes it as a zero-row file (see [[Data]]).
 
 | Source | Status | Page |
 |---|---|---|

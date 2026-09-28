@@ -6,19 +6,18 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
-| **Split** | A named set of fixed calendar dates that divides history into segments, e.g. `main_v1`. Global. See [[Spec]]. |
-| **Segment** | One part of a split: **train** (develop and tune), **validation** (check what you tuned), **test** (final, untouched check). Each is run separately with fresh capital. |
-| **In-sample / out-of-sample (IS / OOS)** | In-sample is data you developed or tuned on (train). Out-of-sample is data you didn't (validation, test). Only out-of-sample results say anything about the future. |
-| **Embargo** | A gap of unused time between train and validation. Nothing is traded or measured in it, so validation doesn't start on days that are nearly copies of train's last days (same regime, same volatility, positions still open). In sbt2 it's a minimum gap that [[Spec]] checks. |
-| **Warm-up** | Data streamed before a segment starts so indicators have history. Orders are blocked during warm-up and nothing in it is measured. Declared by the strategy from its parameters. |
+| **Split** | Divides a run spec's period into in-sample and out-of-sample, e.g. `Holdout(oos=0.25)`. Resolved to dates. See [[Spec]]. |
+| **Part** | One side of a split: **in-sample** or **out-of-sample**. Each is run separately with fresh capital. |
+| **In-sample / out-of-sample (IS / OOS)** | In-sample is data you develop and tune on, as often as you like. Out-of-sample is data you didn't; it's the final check and is locked. Only out-of-sample results say anything about the future. |
+| **Warm-up** | Data streamed before a part starts so indicators have history. Orders are blocked during warm-up and nothing in it is measured. Declared by the strategy from its parameters. |
 | **Leakage / look-ahead** | Any way information from the future, or from data you shouldn't see, reaches a decision. It makes results look better than they can be. |
-| **Walk-forward** | Repeating train → validation over rolling windows through history instead of one fixed split. Planned for M10, see [[Library]]. |
-| **Holdout** | A split into one in-sample and one out-of-sample part. The first `Splitter`. See [[Library]]. |
+| **Walk-forward** | Rolling windows inside in-sample, each tuned on its train window and scored on its test window. It serves as validation; its windows are not locked. See [[Library]]. |
+| **Holdout** | The first `Splitter`: out-of-sample is the last fraction of the period or starts on a date. See [[Spec]]. |
 | **Splitter** | The interface that divides a backtest's period into parts (holdout, walk-forward, …). See [[Library]]. |
-| **OOS lock** | sbt2 runs a strategy's out-of-sample part once; a later version of the same lineage is refused on it without an explicit override. See [[Library]]. |
+| **OOS lock** | An out-of-sample run is refused when its lineage already ran on overlapping out-of-sample dates, unless overridden. See [[Run]]. |
 | **Lineage** | All versions of one strategy class, keyed by its qualified name. |
-| **Package hash** | Hash of every module in the strategy's top-level package, plus its `Params`. Identifies a strategy version for the OOS lock. |
-| **Contaminated** | Marks an out-of-sample result produced after an earlier version of the lineage had already seen that period. |
+| **Package hash** | Hash of every module in the strategy's top-level package. Part of the code identity. |
+| **Contaminated** | Marks an out-of-sample result that overrode the lock: its lineage had already run on those dates. |
 | **Survivorship bias** | Testing only on instruments that still exist today, silently skipping the ones that died or were delisted. It inflates cross-sectional results. |
 | **Point-in-time universe** | The set of instruments that actually existed at each moment in history. Removes survivorship bias. [[Deferred]]. |
 
@@ -26,17 +25,17 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
-| **Run spec** | One backtest as written: strategy, parameters, instruments, split and segment, venue profile, capital, seed. See [[Spec]]. |
-| **Spec file** | A TOML file of run specs. Lists inside it expand into one run spec per combination (a **batch**). |
-| **Resolved run spec** | A run spec with every name replaced by its contents: instrument ids, asset profile, split dates, venue profile values, parameter defaults, warm-up. It is a nautilus `BacktestRunConfig` plus split, segment and strategy path. |
+| **Run spec** | One backtest as written: strategy, parameters, instruments, period, split and part, venue profile, capital, seed. See [[Spec]]. |
+| **Spec file** | A TOML file of run specs, the CLI's equivalent of a `sbt2.backtest` call. Lists inside it expand into one run spec per combination (a **batch**). |
+| **Resolved run spec** | A run spec with every name replaced by its contents: instrument ids, asset profile, the part's dates, venue profile values, parameter defaults, warm-up. It is a nautilus `BacktestRunConfig` plus split, part and strategy path. |
 | **Spec hash** | Hash of the resolved run spec. Same hash = same backtest request. |
-| **Result identity** | `(spec hash, git SHA, data fingerprint)`. Two runs are the same result only if all three match. |
+| **Code identity** | The sbt2 version, the nautilus version and the strategy's package hash. |
+| **Result identity** | `(spec hash, code identity, data fingerprint)`. Two runs are the same result only if all three match. |
 | **Output sink** | The interface `run.execute` hands its output to once, at the end of the run: equity, carry and nautilus's reports. The results store hands one out per run, writing straight into the run's folder. See [[Results]]. |
 | **run_id** | A UUIDv7 (a unique id that sorts by creation time), new for every execution. Re-running a spec gives the same spec hash and a new run_id. |
 | **RunOutput** | The raw facts a run produced: equity, fills, positions, carry ledger, status, provenance. No metrics. |
 | **Summary / index** | A run's `summary.parquet` (headline metrics, identity, provenance), written last, so only finished runs have one. The index is a DuckDB view over all summaries. See [[Results]]. |
-| **Provenance** | What's needed to reproduce a run: spec hash, git SHA with a dirty flag, data fingerprint, seed, universe. |
-| **Dirty tree** | A git working tree with uncommitted changes, so the SHA doesn't describe the code that actually ran. |
+| **Provenance** | What's needed to reproduce a run: spec hash, code identity, data fingerprint, seed, universe. |
 | **Data fingerprint** | A hash of the names and sizes of the catalog files in a run's window, plus its instruments. Identifies exactly which data was used. |
 | **Golden run** | A fixed spec whose results are stored; tests check it keeps producing the same numbers. See [[Quality]]. |
 | **Characterization test** | A test that records how existing code (here: nautilus) behaves today, right or wrong, so a change to that behavior fails loudly. See [[Quality]]. |
@@ -65,7 +64,7 @@ Terms used across this wiki, grouped by topic.
 | **Search space** | The values the optimiser may try for each parameter, declared on the `Params` fields with `Range`. See [[Library]]. |
 | **Objective** | What the optimiser ranks candidates by: a named metric or a function of a run's result. |
 | **Strategy base** | `sbt2.strategy.Strategy`: a thin subclass of nautilus's `Strategy` that every strategy extends. It adds parameters, warm-up and inputs readable without running, bar subscriptions and the warm-up gate. See [[Strategy]]. |
-| **Warm-up gate** | The base drops orders submitted before the segment start, so a strategy's logic and indicators warm up without trading. |
+| **Warm-up gate** | The base drops orders submitted before the part's start, so a strategy's logic and indicators warm up without trading. |
 | **Engine** | `run.execute`: runs one backtest in the current process. A function in [[Run]], not a module. |
 | **Risk guard** | A reusable, per-run drawdown limit or exposure cap that switches nautilus's trading state when it trips. Order limits and the kill switch are nautilus's `RiskEngine` and trading state. |
 | **Trading state** | Nautilus's risk-engine switch: `ACTIVE`, `REDUCING` (only orders that shrink positions) or `HALTED` (no orders). |
@@ -117,6 +116,6 @@ Terms used across this wiki, grouped by topic.
 | **Actor** | A nautilus component that receives events but doesn't trade. |
 | **`SimulationModule`** | nautilus's hook for adding custom behaviour to a simulated venue. |
 | **Asset class / asset profile** | A plug-in (`AssetProfile`) for one nautilus `AssetClass` + `InstrumentClass` pair, e.g. `CRYPTOCURRENCY` / `SWAP`: instrument type, calendar, annualization, carry, margin defaults, valuation price and buy-and-hold convention. See [[Asset classes]]. |
-| **Root (`SBT2_HOME`)** | The one directory holding an installed sbt2's data and results; overridable per project or call. See [[Library]]. |
+| **Root (`SBT2_HOME`)** | The one directory holding an installed sbt2's raw files, catalog, results and settings; overridable per project or call. See [[Architecture]]. |
 | **Pre-flight** | [[Run]]'s checks before a run starts: data coverage and instrument types. No memory estimate; the per-run cap is the guard. |
 | **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. The per-run memory cap; a run over it is killed and the batch crashes with the error. |

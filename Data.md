@@ -18,7 +18,7 @@ A source can provide any of:
 | Carry data (e.g. funding rates) | carry settlement by nautilus's simulated venue |
 | Reference prices (e.g. mark price) | carry, margin, valuation and benchmarks |
 
-- Files keep the source's own names under `data/raw/{source}/…`.
+- Files keep the source's own names under the root's `raw/{source}/…`.
 - Where nautilus's adapter for the source already fetches something (e.g. instruments, funding history), download uses it and saves the returned objects as JSON (`to_dict`). That is still raw: nothing is merged, fixed or filtered.
 - **Atomic and idempotent.** Each file is written to `.part` and renamed on completion, with the size checked against `content-length`. Re-runs skip files that are already complete.
 - A day the source has no file for (404) is reported as **missing**, never treated as fatal.
@@ -51,7 +51,7 @@ Each source adapter supplies the **parsers** that turn its raw format into these
 
 Every spec fetch is kept with its date. Ingest writes the snapshot it used into the catalog as the nautilus instrument, with `ts_init` set to the snapshot date, so **the catalog's instrument is the record** of which snapshot was used. If a newer snapshot differs from the instrument in the catalog, ingest **fails loudly** unless a re-ingest is requested, so old runs stay reproducible.
 
-- The snapshot used is the **newest** one in `data/raw` for the symbol.
+- The snapshot used is the **newest** one in `raw/` for the symbol.
 - Specs are compared without their timestamps: a newer snapshot with the same spec keeps the catalog's instrument, and its older date.
 - A re-ingest (`sbt2 ingest --reingest`) removes the instrument and **all its day files**, then writes the new instrument and the requested days. Price and size precision shape every tick, so days built with the old spec don't stay.
 

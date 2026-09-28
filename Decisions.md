@@ -6,7 +6,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 
 | Decision | Why |
 |---|---|
-| Six modules, one per thing owned: data, spec, strategy, run, results, cli | The earlier 13-module layout split by step, which needed a `core` module and a separate `metrics` module just to break dependency cycles, and scattered "what is a run" across spec, runner and engine. A module is a package of small files; no class does more than one step, which is what prevents v1's god object. |
+| One module per thing owned (data, spec, strategy, run, results), plus three that own nothing: optimise, api and cli | The earlier 13-module layout split by step, which needed a `core` module and a separate `metrics` module just to break dependency cycles, and scattered "what is a run" across spec, runner and engine. A module is a package of small files; no class does more than one step, which is what prevents v1's god object. |
 | No shared-types module; each type lives with its owner | `RunSpec` in spec, `RunOutput` and the output sink in results, the strategy base in strategy, plug-in interfaces in `sources/base.py` and `assets/base.py`. With fewer modules the graph stays one-way without a leaf module for types. |
 
 ## Data
@@ -26,29 +26,29 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | `data` module is the only catalog reader | Engine, runner, research and the CLI stopped reading the catalog each in their own way. |
 | Dated instrument-spec snapshots, pinned by ingest | Re-downloading a spec must not silently change old runs. |
 | Carry data in the catalog, streamed with the run | Stays inside the run's window like all other data; nautilus's simulated venue settles it from the stream. |
-| Per-source known-gaps list, versioned | A day missing at the source shouldn't block every run over it, but gaps are accepted deliberately and recorded, never silently. |
+| Per-source known-gaps list, shipped with the source | A day missing at the source shouldn't block every run over it, but gaps are accepted deliberately and recorded, never silently. |
 
 ## Backtesting
 
 | Decision | Why |
 |---|---|
 | nautilus_trader **v2**, pinned to **`2.0.0rc6.dev20260927`**, a prebuilt `nightly` wheel from Nautech's package index | v2 is the Rust core with PyO3 bindings; v1 (Cython) only gets security fixes. v2 removes sbt2's custom funding module, equity sampler, direct-Arrow writer and QuantStats. rc5 (the latest on PyPI) can't stream funding rates from the catalog; this wheel can, verified end to end. The API still changes between release candidates, so the pin is exact. Move to 2.0.0rc6 from PyPI once it's released. A nightly, not a `develop` (`+run`) wheel: the index keeps only the latest develop build, which is how the first v2 pin (`dev20260927+18861`) disappeared, while nightlies stay for 30 publication dates. Replaces the earlier 1.231.0 pin. |
-| Three segments (train / validation / test), each run separately | Comparable metrics, and no leakage through carried-over positions or equity. **Under review**: the segments must be re-mapped onto in-sample / out-of-sample, see [[Library#open-questions]]. |
-| Segments are fixed dates in versioned config | v1's fractional split moved whenever more data was downloaded. **Under review** for the `Splitter` design, see [[Library#open-questions]]. |
+| Two parts, in-sample and out-of-sample, each run separately | Comparable metrics, and no leakage through carried-over positions or equity. Walk-forward windows inside in-sample take the place of a validation segment. Replaces train / validation / test. |
+| A split's boundary is a fraction of the period or a date, resolved to dates that are hashed | A fraction of an explicit period never moves; v1's fraction of the loaded data moved whenever more data was downloaded. Replaces named splits of fixed dates in versioned config. |
 | The engine is a function, `run.execute`, not a module; `run.batch` orchestrates | `execute` stays testable in-process without a module boundary; pre-flight and processes sit next to it in one module. |
-| Hash the resolved spec, not names | Editing a split or venue profile must change the hash. |
-| Splits: explicit UTC dates, half-open, embargo as a checked minimum gap | No off-by-one at boundaries; the embargo can't be silently broken. |
-| Splits are global | Comparable across universes. Editing a split changes the resolved-spec hash, so old results stay distinguishable. **Under review**, see [[Library#open-questions]]. |
+| Hash the resolved spec, not names | Editing a venue profile must change the hash. |
+| Parts are UTC and half-open, with no embargo | No off-by-one at boundaries. Out-of-sample is judged once, never tuned against, so a gap would only discard data. Replaces the checked embargo. |
+| Splits are `Splitter` objects in the run spec, not named in config; `Holdout` first | A split belongs to the experiment, and its resolved dates are in the hash, so old results stay distinguishable. New schemes (walk-forward) arrive as new `Splitter`s. Replaces global named splits. |
 | Warm-up declared by the strategy from its params | Warm-up follows the parameters; it can't be forgotten in the spec. |
 | Stop-loss / take-profit are nautilus brackets | Real resting orders, where v1 emulated stops at the bar close. Nautilus links entry and exits (OTO/OCO) and cancels the other exit; no order linking in sbt2. |
 | Risk: nautilus `RiskEngine` and trading state, plus drawdown and exposure guards | Order limits and the kill switch already exist in nautilus. Only what it lacks is custom, and it acts through the trading state. |
 | Declared inputs drive fills | Bar strategies never load L2; L2 strategies fill against the book. |
-| Strategies referenced by import path | No registry to maintain or silently collide. |
+| Strategies referenced by import path in spec files, by class in Python | No registry to maintain or silently collide. |
 | Venue = nautilus built-ins only | v2's simulated venue covers fees, fills, latency, margin, liquidation **and perp funding** (settled at mark price). A custom carry module is written only for an asset class whose carry nautilus lacks. |
-| Asset classes and data sources are plug-ins | The core stays general; the first use case (crypto perps) lives on its own pages. |
+| Asset classes, data sources and venue profiles are plug-ins | The core stays general; the first use case (crypto perps) lives on its own pages. |
 | High-level `BacktestNode` with streaming | Config-driven, and streams natively, which is essential for L2 memory safety. |
 | One isolated process per run, parallel batches | A crash or out-of-memory kills one run, not the program. |
-| run_id is a UUIDv7, plus spec hash, git SHA (with a dirty flag) and data fingerprint | Unique, time-sortable ids; framework and strategies share one repo, so one SHA covers all the code. **Under review** once strategies leave the repo, see [[Library#open-questions]]. |
+| run_id is a UUIDv7, plus spec hash, code identity and data fingerprint | Unique, time-sortable ids; see the code identity decision under *Library*. |
 | Seed in the run spec with a fixed default | Random fill models stay reproducible. |
 | One strategy per run | Keeps things simple. Multi-strategy accounts are deferred. |
 | Venue profile names the venue and its nautilus asset and instrument class; spec files name instruments by full nautilus `InstrumentId` | One place decides the asset profile; mismatched instruments fail the pre-flight instrument check. Nautilus can't build venue-specific ids (e.g. Bybit's `-LINEAR`) from a bare symbol, so sbt2 doesn't either. |
@@ -56,7 +56,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | `run.execute` writes through an output sink interface, straight into the run's folder; no staging | Streaming output without the engine knowing about storage. Staging and commit were more work than they're worth. |
 | Fresh process per run, never a reused worker | The cgroup memory cap applies per process, and no nautilus global state leaks between runs. |
 | No memory estimate in pre-flight; the per-run cgroup cap is the only memory guard | The row-count estimate was a guess on top of the real guarantee. A run over the cap crashes the program like any other failure. Concurrency = budget ÷ per-run cap; chunk size is fixed per data type. |
-| Result identity = spec hash + git SHA + data fingerprint | The spec hash says what was asked; the rest says what actually ran. |
+| Result identity = spec hash + code identity + data fingerprint | The spec hash says what was asked; the rest says what actually ran. |
 | Equity valued at the asset class's valuation price | Mark-to-market needs one defined price; for perps that's the mark price. |
 | Valuation done by nautilus's portfolio (`use_mark_prices`) | No valuation code in sbt2. |
 | Resolved run spec maps 1:1 onto nautilus's `BacktestRunConfig` | No second config model to translate; `run.execute` builds the config straight from it. Hashed as canonical JSON of the resolved spec minus machine-only fields, because v2 configs have no JSON form and their `id` is random. |
@@ -71,24 +71,26 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 
 ## Library
 
-Target design, built from M8 on. Details in [[Library]].
+Details in [[Library]].
 
 | Decision | Why |
 |---|---|
-| sbt2 becomes a package published on PyPI; the user writes only a strategy | sbt2 is a helper for backtesting your own strategies, not a repo you clone and edit. Replaces "strategies live in this repo" from M8 on. |
-| Python API and CLI + spec files on equal footing, over one core | Notebooks and scripts want a function; batches and reproducible runs want files. Neither is a thin afterthought. |
+| sbt2 is a package published on PyPI; the user writes only a strategy, in their own package | sbt2 is a helper for backtesting your own strategies, not a repo you clone and edit. Replaces strategies living in this repo. |
+| Python API and CLI + spec files on equal footing, over one `api` module | Notebooks and scripts want a function; batches and reproducible runs want files. Neither is a thin afterthought. |
 | Strategies keep the full nautilus API; no sbt2 facade | Same reason as "Strategies are nautilus `Strategy` subclasses" above: a facade rebuilds what nautilus provides. |
-| Splits are `Splitter` objects; `Holdout` first, walk-forward later | One interface lets new schemes (walk-forward, cross-validation) arrive without changing the backtest API. |
-| Pluggable optimiser, grid search built in | Grid covers the common case; Optuna and others plug in without sbt2 depending on them. Replaces "Optimizer" in [[Deferred]]. |
+| Pluggable optimiser in its own `optimise` module, grid search built in; it tunes and ranks in-sample only | Grid covers the common case; Optuna and others plug in without sbt2 depending on them. Replaces the deferred `research` module. |
 | Search space on the `Params` fields with `Annotated[..., Range(...)]` | The strategy file stays self-contained: defaults and ranges sit side by side. |
 | Objective is a named metric or a callable | Built-in names keep results comparable; a callable covers custom scores. |
-| Out-of-sample is locked, run once | Re-running OOS after every tweak turns it into in-sample without anyone noticing. |
-| A strategy version is the hash of the user's whole top-level package plus `Params`; lineage by class qualified name | Catches edits in helper modules, which a hash of the strategy's own file would miss. |
-| A new version is refused on an OOS its lineage already saw, unless explicitly overridden; the result is then marked contaminated | Deliberate reuse stays possible, but never silent. |
-| Data is fetched automatically on run | The user shouldn't manage downloads and ingests to run a backtest. |
-| One configurable root, `SBT2_HOME` (default `~/.local/share/sbt2`); built-in config ships in the package | Paths relative to the working directory break once sbt2 is installed elsewhere; data downloaded once serves every project. |
-| Sources and venue profiles are entry-point plug-ins; Bybit built in | Other packages can add venues and sources without a release of sbt2. |
-| Output: `Report` object, HTML tearsheet, CLI summary table | For notebooks, for judging a strategy, and for the terminal. |
+| Only the final out-of-sample part is locked; walk-forward windows inside in-sample are not | Re-running out-of-sample after every tweak turns it into in-sample without anyone noticing. Walk-forward windows are validation, meant to be run repeatedly. |
+| The lock is per lineage (the class's qualified name) and checks date overlap | Any version or parameter set counts, and moving the boundary doesn't escape it. |
+| An override (`reuse_oos`) runs anyway and marks the result contaminated for good | Deliberate reuse stays possible, but never silent. |
+| Renaming or moving the class escapes the lock, and that is accepted | The lock guards against honest mistakes, not deliberate cheating. Catching renames would need a similarity heuristic. |
+| Out-of-sample runs can't be deleted, and count from the moment they start | The lock reads them from the results store; no separate ledger to keep in sync. |
+| Code identity = sbt2 version + nautilus version + hash of the user's whole top-level package | Strategies live outside sbt2, so one git SHA can't describe the code that ran. Hashing the whole package catches edits in helper modules and covers uncommitted code, so there's no dirty-tree flag. |
+| Missing data is fetched automatically before a run, from the source the venue profile names | The user shouldn't manage downloads and ingests to run a backtest. |
+| One configurable root, `SBT2_HOME` (default `~/.local/share/sbt2`); venue profiles, source config and known gaps ship in the package that provides them | Paths relative to the working directory break once sbt2 is installed elsewhere; data downloaded once serves every project. |
+| Sources and venue profiles are entry-point plug-ins; Bybit registers the same way | Other packages can add venues and sources without a release of sbt2. |
+| Output: `Report` object, HTML tearsheet, CLI summary table; every run is also stored | For notebooks, for judging a strategy, and for the terminal. |
 | Published against a stable `nautilus-trader` from PyPI | A published package can't carry the Nautech index pin to its users. |
 
 ## Analysis

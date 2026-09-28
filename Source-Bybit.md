@@ -18,7 +18,7 @@ CCXT cannot provide historical L2 or trades. It only wraps Bybit's live APIs, wh
 
 Mark price is not built from trades: Bybit computes it from the spot index plus a smoothed basis. The klines are only how its history is served.
 
-Raw files go under `data/raw/bybit/linear/{SYM}/`, one per UTC day, dumps with Bybit's own names:
+Raw files go under `raw/bybit/linear/{SYM}/` in the root, one per UTC day, dumps with Bybit's own names:
 
 | Data | Raw file | Content |
 |---|---|---|

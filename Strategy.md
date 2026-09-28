@@ -15,11 +15,11 @@ The base adds only what the rest of sbt2 needs:
 | Base provides | Why |
 |---|---|
 | `Params`: a dataclass whose fields are the parameter schema and defaults (default: `NoParams`) | [[Spec]] validates parameters and hashes them without running the strategy |
-| `warmup(params)`: a classmethod returning a `timedelta` (default 0) | [[Spec]] streams data from `segment start − warm-up` |
+| `warmup(params)`: a classmethod returning a `timedelta` (default 0) | [[Spec]] streams data from `part start − warm-up` |
 | `inputs(params)`: a classmethod returning nautilus `BarSpecification`s, e.g. `1-MINUTE-LAST` | [[Spec]] loads only the declared data |
 | Subscriptions: `on_start` subscribes to `BarType(instrument, spec, INTERNAL)` for every instrument × declared spec | bars are aggregated at run time from trades |
 | `self.params`, `self.instrument_ids` | built from the run's config |
-| **Warm-up gate**: `submit_order` and `submit_order_list` drop orders while `self.warming_up`, i.e. before the segment start | nothing is traded before the segment; the strategy's logic and indicators still run during warm-up |
+| **Warm-up gate**: `submit_order` and `submit_order_list` drop orders while `self.warming_up`, i.e. before the part's start | nothing is traded before the part; the strategy's logic and indicators still run during warm-up |
 
 ```python
 class Crossover(Strategy[CrossoverParams]):
@@ -63,14 +63,14 @@ What [[Spec]] reads from a strategy **without running it**:
 - `warmup(params)`;
 - the declared inputs (`inputs(params)`);
 - an optional **default benchmark**, used by [[Results]] reports (not built yet);
-- the optimiser's **search space**, declared on the `Params` fields as `Annotated[..., Range(...)]` (planned for M9, see [[Library]]).
+- the optimiser's **search space**, declared on the `Params` fields as `Annotated[..., Range(...)]` (see [[Library]]).
 
 ## Rules
 
 - **Any number of instruments:** a single-instrument strategy is just one symbol, not a separate base class.
 - **Bounded state only:** fixed-size buffers or nautilus indicators, never lists that grow for the whole run.
 - **One strategy per run.** Multi-strategy accounts are [[Deferred]].
-- **Strategies live in this repo**, in their own `strategies/` package next to the framework package. From M8 they live in the user's own installed package (see [[Library]]).
-  - The framework never imports a specific strategy except through the import path in a run spec.
-  - Port only strategies that have proven themselves.
+- **Strategies live in the user's own installed package**, never in sbt2 (see [[Library]]).
+  - sbt2 never imports a specific strategy except through the class passed to `backtest` or the import path in a spec file.
+  - Port only v1 strategies that have proven themselves.
 - **Keep logic out of the handlers.** Signal maths and sizing go in small pure functions or nautilus indicators that `on_bar` calls, so a strategy class doesn't grow into v1's god object.

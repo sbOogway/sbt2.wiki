@@ -10,7 +10,7 @@ The first use case is crypto perpetuals, documented on its own pages ([[Crypto p
 
 ## Guiding principles
 
-- **Use nautilus wherever it already does the job.** sbt2 is built on nautilus v2, whose Rust core settles funding, records mark-to-market equity, builds bars and writes the catalog. Write code only for real gaps (e.g. splits, stored results, the thin strategy base).
+- **Use nautilus wherever it already does the job.** sbt2 is built on nautilus v2, whose Rust core settles funding, records mark-to-market equity, builds bars and writes the catalog. Write code only for real gaps (e.g. splits, the out-of-sample lock, stored results, the thin strategy base).
 - **Results must be trustworthy before they are convenient.** That means real instrument specs, real costs, carry costs (funding, borrow, rollover) in PnL and no look-ahead.
 - **Memory safety for L2:** data is streamed and runs are isolated. A single run can never take the machine down.
 - **Strategies are nautilus strategies.** A thin sbt2 base adds only what the pipeline needs: metadata readable without running, bar subscriptions and the warm-up gate.
@@ -19,7 +19,7 @@ The first use case is crypto perpetuals, documented on its own pages ([[Crypto p
 ## Pages
 
 - [[Architecture]]: module map, data flow, dependency rules
-- [[Library]]: target design for sbt2 as a published package, and its open questions
+- [[Library]]: sbt2 as a published package, from the user's side
 - [[C4 model]]: the architecture as C4 diagrams (context, containers, components, dynamic, deployment)
 - Plug-ins: [[Data sources]] · [[Asset classes]]
 - Modules: [[Data]] · [[Spec]] · [[Strategy]] · [[Run]] · [[Results]] · [[CLI]]
@@ -31,4 +31,4 @@ The first use case is crypto perpetuals, documented on its own pages ([[Crypto p
 
 ## Status
 
-M0 (foundations) and M1 (walking skeleton) are done; M2 (real data) is in progress. The engine milestones come first, then the library ones (M8 onwards, see [[Library]]).
+M0 (foundations) and M1 (walking skeleton) are done; M2 (real data) is in progress. The engine milestones (M2–M7) come first, then the library ones (M8–M11, see [[Library]]). Until M8 the toy strategy lives in this repo's `strategies/` package.

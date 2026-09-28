@@ -1,10 +1,10 @@
 # Spec
 
-**What to run, and on which dates.** Spec turns a spec file into resolved, hashed run specs, and owns the splits. It never runs anything; [[Run]] does.
+**What to run, and on which dates.** Spec turns a spec file, or the arguments of `sbt2.backtest`, into resolved, hashed run specs, and owns the splits. It never runs anything; [[Run]] does.
 
 `spec.load(path, overrides) → list[ResolvedRunSpec]`: parse → expand → resolve → validate → hash.
 
-A resolved run spec **maps one-to-one onto a nautilus `BacktestRunConfig`**: nautilus's own constructor arguments kept as plain data, plus the few fields nautilus has no place for (split, segment, strategy import path). sbt2 has no config model of its own, and no dataclass that copies nautilus config fields; one function builds the nautilus configs from the resolved spec, and `run.execute` hands them to nautilus. The plain form exists because nautilus's config objects can't be hashed, compared or serialized (see below).
+A resolved run spec **maps one-to-one onto a nautilus `BacktestRunConfig`**: nautilus's own constructor arguments kept as plain data, plus the few fields nautilus has no place for (split, part, strategy import path). sbt2 has no config model of its own, and no dataclass that copies nautilus config fields; one function builds the nautilus configs from the resolved spec, and `run.execute` hands them to nautilus. The plain form exists because nautilus's config objects can't be hashed, compared or serialized (see below).
 
 ## Run spec
 
@@ -12,10 +12,10 @@ A run spec is **the complete description of one backtest: everything needed to r
 
 | Question | Example |
 |---|---|
-| Which strategy? | `strategies.orb:Orb` (an import path, not a registry name) |
+| Which strategy? | `my_strats.orb:Orb` (an import path in a spec file, the class itself in Python; no registry) |
 | With which parameters? | `lookback = 20`, `stop_pct = 0.02` |
 | On which instruments? | `BTCUSDT-LINEAR.BYBIT` (a full nautilus `InstrumentId`) |
-| Over which period? | split `main_v1`, segment `train` |
+| Over which period? | `period` 2021-01-01 to 2025-01-01, split `Holdout(oos=0.25)`, part `in-sample` |
 | On which simulated exchange? | venue profile `bybit_linear` |
 | Capital, seed | `capital = "10000 USDT"` (nautilus money, becomes the venue's `starting_balances`), `seed = 42` |
 | Equity sampling | `equity_interval = "1h"` (default) |
@@ -29,31 +29,34 @@ A run spec is **the complete description of one backtest: everything needed to r
 You write specs as TOML. A file may contain **lists**, and is then expanded into one concrete run spec per combination:
 
 ```toml
-strategy = "strategies.orb:Orb"
+strategy    = "my_strats.orb:Orb"
 instruments = ["BTCUSDT-LINEAR.BYBIT", "ETHUSDT-LINEAR.BYBIT"]    # 2
-split    = "main_v1"
-segment  = "train"
-venue    = "bybit_linear"
-capital  = "10000 USDT"
+period      = [2021-01-01, 2025-01-01]
+split       = { holdout = { oos = 0.25 } }
+part        = "in-sample"
+venue       = "bybit_linear"
+capital     = "10000 USDT"
 
 [params]
 lookback = [20, 50]                  # × 2 → 4 run specs
 stop_pct = 0.02
 ```
 
+With an `[optimise]` table (`optimiser = "grid"`, `objective = "sharpe"`), the optimiser searches the strategy's declared search space instead, and lists in `[params]` override it for their parameter. See [[Library]].
+
 ## Resolve and hash
 
 Resolving replaces every name with its contents, using nautilus's own argument names:
 - venue profile → a `BacktestVenueConfig`, plus the **asset profile** for the nautilus `asset_class` and `instrument_class` it names;
 - instruments → nautilus `InstrumentId` with `InstrumentId.from_str`; spec files carry full ids because nautilus has no function that builds venue-specific ids from a bare symbol, and an instrument whose venue isn't the venue profile's `name` fails;
-- split name → dates, which become the `BacktestRunConfig` `start` / `end`;
-- warm-up → from the strategy's `warmup(params)`; the data configs' `start_time` is the segment start minus warm-up;
+- split and part → the part's dates, which become the `BacktestRunConfig` `start` / `end`;
+- warm-up → from the strategy's `warmup(params)`; the data configs' `start_time` is the part's start minus warm-up;
 - declared inputs → one `BacktestDataConfig` per data type (bars → trades; the strategy base subscribes to the `INTERNAL` bar type built from each declared `BarSpecification`);
 - equity interval → `PortfolioConfig.snapshot_interval_ms`, with `use_mark_prices` from the asset class (the asset profile's `portfolio_config`);
 - parameters → defaults filled in and validated against the strategy by the strategy API's `resolve_params`, then placed in the strategy's `ImportableStrategyConfig`;
 - risk guards → a `RiskEngineConfig` (see [[Strategy]]).
 
-Spec imports the strategy here **for metadata only** (parameter schema, defaults, warm-up). The **resolved** run spec is hashed, so the same hash always means the same backtest, even if someone edits a split or a venue profile.
+Spec imports the strategy here **for metadata only** (parameter schema, defaults, warm-up). The **resolved** run spec is hashed, so the same hash always means the same backtest, even if a venue profile changes.
 
 The hash is SHA-256 over the **resolved spec as canonical JSON** (sorted keys, enums by name, decimals as strings). Machine-only fields (catalog path, `chunk_size`) are never part of it. v2's config objects have no JSON form, can't be pickled, and two identical configs don't compare equal; `BacktestRunConfig.id` is a random UUID. So nautilus can't hash it for us.
 
@@ -61,7 +64,7 @@ Unknown or mistyped strategy parameters fail **before** anything runs, with a me
 
 ## Venue profiles
 
-A named venue profile in versioned config is **`BacktestVenueConfig`'s own keyword arguments written in TOML**, plus two sbt2 keys naming the asset profile with nautilus's own enums: `asset_class` (e.g. `CRYPTOCURRENCY`) and `instrument_class` (e.g. `SWAP`). The keyword arguments go straight to the constructor: it already accepts enum names as strings (`oms_type = "NETTING"`), and it rejects bad values and unknown fields, so sbt2 has no venue schema, enum mapping or validation of its own. Only the two sbt2 keys are converted, with nautilus's `AssetClass.from_str` and `InstrumentClass.from_str`.
+A named venue profile ships inside the package that provides it (sbt2 for `bybit_linear`, or a plug-in registered under the `sbt2.venues` entry point). It is **`BacktestVenueConfig`'s own keyword arguments written in TOML**, plus three sbt2 keys: the asset profile, named with nautilus's own enums `asset_class` (e.g. `CRYPTOCURRENCY`) and `instrument_class` (e.g. `SWAP`), and `source`, the data source that serves its instruments, from which [[Run]] fetches missing data. The keyword arguments go straight to the constructor: it already accepts enum names as strings (`oms_type = "NETTING"`), and it rejects bad values and unknown fields, so sbt2 has no venue schema, enum mapping or validation of its own. Only the asset profile's keys are converted, with nautilus's `AssetClass.from_str` and `InstrumentClass.from_str`.
 
 Some arguments take Python objects, not plain values: `fee_model`, `fill_model`, `latency_model`, `margin_model` and `modules`. v2 has no importable config for them, so the TOML names each one the way `ImportableStrategyConfig` names a strategy: an import path plus keyword arguments. There is no sbt2 registry of models.
 
@@ -72,6 +75,7 @@ oms_type          = "NETTING"
 account_type      = "MARGIN"
 asset_class       = "CRYPTOCURRENCY"
 instrument_class  = "SWAP"
+source            = "bybit"
 fee_model         = { path = "nautilus_trader.execution:MakerTakerFeeModel", config = { maker_rate = "0.0002", taker_rate = "0.00055" } }
 ```
 
@@ -94,26 +98,23 @@ Rules carried over from v1's mistakes:
 - Bar strategies fill on the trades after the bar closes, never inside the bar that produced the signal.
 - Instruments are real specs, never guessed.
 
-## Splits and segments
+## Splits
 
-**Under review:** the [[Library]] design passes a `Splitter` (e.g. `Holdout`) to each backtest instead of naming a split from config. How the rules below carry over is an open question, to settle at the start of M3 (see [[Library#open-questions]]).
+A split divides a run spec's `period` into two **parts**: **in-sample**, for developing and tuning as often as you like, and **out-of-sample**, the final check, which is locked (see [[Run]]). A run covers one part; `part` defaults to in-sample, and out-of-sample must be asked for.
 
-Splits are **fixed calendar dates**, never fractions of the loaded data, and live in versioned config:
+Splits are `Splitter` objects, part of the run spec, not named in config. `Holdout` is the first:
 
-```toml
-[split.main_v1]
-train      = ["2024-01-01", "2025-07-01"]
-validation = ["2025-07-08", "2026-01-01"]
-test       = ["2026-01-01", "2026-07-01"]
-embargo    = "7d"                           # minimum gap, checked
-```
+| Form | Out-of-sample |
+|---|---|
+| `Holdout(oos=0.25)` (spec file: `holdout = { oos = 0.25 }`) | the last 25% of the period, rounded to a whole UTC day |
+| `Holdout(oos_start="2024-01-01")` (spec file: `holdout = { oos_start = 2024-01-01 }`) | from that date to the end of the period |
 
-- **UTC, half-open `[start, end)`.**
-- Every bound is written out. `embargo` is a **minimum gap** between train and validation; loading fails if the dates are closer than that. In the embargo nothing is traded or measured, so validation doesn't start on data that is nearly a copy of train's last days.
-- Splits are **global**: plain dates, usable by any universe. An instrument without data in a split fails [[Run]]'s coverage check. Different needs get a different named split.
-- **Three segments, each run separately.** Each starts flat with fresh capital. Metrics cover only the segment's own dates.
-- Warm-up may read data from before the segment (e.g. validation's warm-up reads the end of train). That's not leakage: nothing is traded, fitted or measured on it.
+- Resolving turns the split into the part's **dates**, and the dates are hashed. A fraction of an explicit `period` never moves when more data arrives; v1's fraction of the *loaded data* did.
+- **UTC, half-open `[start, end)`.** In-sample ends where out-of-sample starts: there is no embargo.
+- **Each part is run separately.** Each starts flat with fresh capital. Metrics cover only the part's own dates.
+- Warm-up may read data from before the part (out-of-sample's warm-up reads the end of in-sample). That's not leakage: nothing is traded, fitted or measured on it.
+- `WalkForward(train, test, step)` (M10) is another `Splitter`: rolling windows **inside in-sample**, each tuned on its train window and scored on its test window. They serve as validation and are not locked.
 
 ## Errors
 
-Typed errors: unknown spec key (listing the valid ones), unknown parameter (the strategy API's `UnknownParameterError`), unknown split or venue profile, instrument on another venue, embargo too short.
+Typed errors: unknown spec key (listing the valid ones), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind or venue profile, an `oos` fraction outside (0, 1), an `oos_start` outside the period, instrument on another venue.

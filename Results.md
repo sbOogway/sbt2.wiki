@@ -1,6 +1,6 @@
 # Results
 
-**What runs produced, and how they did.** Three parts: `store` (what was produced, stored), `metrics` (pure formulas) and `report` (tearsheets, comparisons, benchmarks). [[Run]] writes; the [[CLI]] and notebooks read. Results never runs backtests.
+**What runs produced, and how they did.** Three parts: `store` (what was produced, stored), `metrics` (pure formulas) and `report` (tearsheets, comparisons, benchmarks). [[Run]] writes; `api`, `optimise`, the [[CLI]] and notebooks read. Results never runs backtests.
 
 ## RunOutput and the output sink
 
@@ -15,14 +15,15 @@ A `ResultStore` **interface**, so the backend can be swapped without touching ot
 - **queries** (list, load a run's equity, fills, positions, carry ledger) and **delete**.
 
 **Default backend:**
-- `data/results/runs/{run_id}/` as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a one-row `summary.parquet`.
-- A running backtest writes directly into `runs/{run_id}/`. There is no staging area.
-- The summary holds the run_id, spec hash, strategy, parameters, universe, split and segment, git SHA, data fingerprint, and headline metrics. It is written **last**, so only a finished run has one.
+- `results/runs/{run_id}/` under the root as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a one-row `summary.parquet`.
+- A run's folder and its resolved spec are written when it starts; the backtest then writes directly into it. There is no staging area.
+- The summary holds the run_id, spec hash, strategy and its lineage, parameters, universe, split and part, code identity, data fingerprint, the contamination mark, and headline metrics. It is written **last**, so only a finished run has one.
 - The **index** is a DuckDB **view** over `runs/*/summary.parquet`, not a table. Nothing writes to it: there's no single-writer rule, no parent-side index step, and nothing to keep in sync. Deleting a run means removing its folder.
+- **Every run is kept**, optimiser candidates included, so any result can be looked up later.
 
 Rules:
-- **A failed run crashes the program** (see [[Run]]). It has no summary, so it isn't listed; its partial folder stays until deleted. Any run can be deleted.
-- **Result identity** is `(spec hash, git SHA, data fingerprint)`. The spec hash alone says what was asked for, not which code or data ran. `sbt2 runs list` groups by result identity, so reruns of an identical backtest show together and runs that only share a spec hash don't.
+- **A failed run crashes the program** (see [[Run]]). It has no summary, so it isn't listed; its partial folder stays until deleted. Any in-sample run can be deleted. **Out-of-sample runs can't**: the out-of-sample lock reads them (see [[Run]]), and deleting one would unlock its dates.
+- **Result identity** is `(spec hash, code identity, data fingerprint)`. The spec hash alone says what was asked for, not which code or data ran. `sbt2 runs list` groups by result identity, so reruns of an identical backtest show together and runs that only share a spec hash don't.
 - Cross-sectional runs record their universe and carry a **survivorship warning** when the data source can't provide delisted instruments.
 - The store covers results only. The catalog uses nautilus's own storage layer, and raw downloads stay local files.
 
@@ -31,7 +32,7 @@ Rules:
 **Pure formulas.** Equity, fills, positions and a calendar in; numbers out. No I/O. Used by the sink's `finalize` for the headline metrics in the summary and by `report` for the full set.
 
 - Built on **mark-to-market equity** from nautilus's portfolio snapshots, forward-filled onto the run's equity grid, never realized PnL alone.
-- Computed over the **segment's dates only**. Warm-up is excluded.
+- Computed over the **part's dates only**. Warm-up is excluded.
 - **Annualization comes from the asset class's calendar**, passed explicitly as `period` to every nautilus statistic and the tearsheet: nautilus defaults to 252 days (`TRADING_DAYS_PER_YEAR = 252` in its tearsheet).
 - Nautilus's `PortfolioAnalyzer` and its statistic classes are the formulas wherever nautilus has one, fed with our mark-to-market returns (`add_return`) instead of its defaults (252-day annualization, realized-PnL returns). sbt2 writes a formula only where nautilus has none: the cost waterfall, exposure and per-instrument splits.
 
@@ -47,9 +48,13 @@ Rules:
 
 ## report
 
-Generated **on demand**, never automatically after every run.
+- **`Report`:** what `sbt2.backtest` returns: headline and full metrics, equity, fills and positions as DataFrames, and for an optimisation every candidate and `best_params`. It is built from the stored runs.
+- **Summary table:** `sbt2 run` prints the headline metrics per part when it ends.
+
+Tearsheets and comparisons are generated **on demand**, never automatically after every run.
+
 - **Single run:** nautilus's own tearsheet, built offline from the stored run with `create_tearsheet_from_stats` (plotly HTML): equity, drawdown, monthly returns heatmap, returns distribution, rolling Sharpe, yearly returns and the stats table, with the benchmark overlaid when one is set. It is QuantStats-like, so no QuantStats dependency. sbt2 adds only its own panels through `register_chart`: the cost waterfall (gross → fees → carry → net) and per-instrument breakdowns.
-- **Comparisons:** train vs validation with the degradation stated plainly, and batch tables across parameters, symbols or strategies.
+- **Comparisons:** in-sample vs out-of-sample with the degradation stated plainly, and batch tables across parameters, symbols or strategies.
 
 ### Benchmarks
 
@@ -61,4 +66,4 @@ Optional and **chosen per strategy**: the strategy declares a default in its met
 
 sbt2 only builds the benchmark's **return series**. Benchmark-relative statistics come from nautilus (`PortfolioAnalyzer.get_performance_stats_returns_vs_benchmark`: alpha, beta, information ratio, tracking error, capture ratios), and the tearsheet overlays the series through `benchmark_returns`.
 
-Benchmarks are computed from our own data (via [[Data]]), on the same segment and the same sampling grid. Prices come from the asset class's **valuation price** series in the catalog (mark price for perps), since bars aren't stored.
+Benchmarks are computed from our own data (via [[Data]]), on the same part and the same sampling grid. Prices come from the asset class's **valuation price** series in the catalog (mark price for perps), since bars aren't stored.

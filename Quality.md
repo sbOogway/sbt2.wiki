@@ -33,7 +33,7 @@ with `"nautilus_trader==2.0.0rc6.dev20260927"` in the dependencies. CI installs 
 - `nightly` wheels (`.devYYYYMMDD`) keep the **30 most recent publication dates**, so roughly a month.
 - PyPI releases are permanent.
 
-A nightly pin therefore expires. Before it ages out, move to a PyPI release, or bump to a newer nightly through the upgrade steps below.
+A published sbt2 can't carry this index to its users, so releases to PyPI need a stable nautilus from PyPI (see [[Library]]). A nightly pin also expires. Before it ages out, move to a PyPI release, or bump to a newer nightly through the upgrade steps below.
 
 Upgrading: release candidates still change the API (rc5 → rc6 renamed methods and fee-model arguments), so upgrades are deliberate. Bump the pin, run `uv run pytest -m characterization` first, then the golden-run tests (`uv run pytest -m golden`). A golden run includes funding, so a nautilus change to funding settlement fails CI.
 
@@ -66,7 +66,7 @@ Findings from these tests that the design depends on:
 They live in `tests/golden/` under the `golden` pytest marker and run in CI with the rest of the suite.
 
 - **Data:** their own synthetic catalog (`golden_catalog.py`), separate from the one the `execute` tests use. One BTCUSDT perp over five days: a trade and a mark price every minute at the same price, zigzagging every 20h on a slow uptrend, and funding every 8h on the epoch-aligned boundaries, cycling through positive and negative rates.
-- **Spec:** `ma_cross.toml` runs the toy moving-average crossover (`strategies.ma_cross:MovingAverageCross`, long/short, reversing on every cross) on the real `bybit_linear` venue profile. So a change to that profile's fees changes the golden numbers too.
+- **Spec:** `ma_cross.toml` runs the toy moving-average crossover (`MovingAverageCross`, long/short, reversing on every cross; a test fixture, not shipped in the package) on the real `bybit_linear` venue profile. So a change to that profile's fees changes the golden numbers too.
 - **Run:** through `sbt2 run`, as a user would.
 - **Checked:** the summary's headline metrics, the carry ledger, the fills and the equity snapshots, against `ma_cross.json`. Strings (money, prices, timestamps) must match exactly and floats to a relative 1e-9. The test also requires at least one funding payment in the carry ledger.
 - **Updating:** after an intended change, `uv run pytest -m golden --update-golden` rewrites the JSON, and the diff shows what moved. A diff that isn't explained by the change is a bug.
