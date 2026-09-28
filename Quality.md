@@ -50,12 +50,15 @@ Each test protects a design decision. When one fails after an upgrade, the decis
 | `test_portfolio_snapshots.py` | The default equity curve snapshots at start, every UTC midnight and end; `equity_curve=False` turns it off; `snapshot_interval_ms` samples only while a position is open | Equity from portfolio snapshots in [[Run]] |
 | `test_internal_bars.py` | `INTERNAL` time bars built from trades close on the right edge, include a trade exactly on the boundary, and never emit the trailing partial bar | Bars built at run time in [[Data]] |
 | `test_catalog.py` | Files are named after the `start`/`end` passed to the writer (after the first and last timestamps without them); adjacent day files form one covered interval; a missing day is reported exactly; there is no Python funding writer; a hand-written funding file in nautilus's schema reads back unchanged | Day files and coverage in [[Data]] |
+| `test_empty_day.py` | The typed writers write no file for an empty list; a zero-row day file named with the day's bounds counts as covered, adds no rows, and `BacktestNode` streams across it | Zero-row empty days in [[Data]] |
+| `test_atomic_write.py` | A typed write goes to `<file>.parquet#N` and is renamed when complete; a write killed midway leaves no covered day, and its leftover temporary file neither counts as coverage nor blocks the next write | Day-atomic ingest in [[Data]] |
 | `test_backtest_node.py` | `BacktestNode` streams quotes, mark prices and funding from the catalog and the venue settles the funding; with `dispose_on_completion=False` the cache and snapshots stay readable; the default disposal **silently empties** the engine cache | `execute` in [[Run]], the funding round trip |
 
 Findings from these tests that the design depends on:
 
 - **Funding timestamps must be exact.** A record that is off its epoch-aligned interval boundary, even by 1 ns, is never charged and nothing reports it. See [[Source Bybit]].
 - **Funding lives in position snapshots too.** After a netting reversal, the funding paid before the flip is only on the snapshot. See [[Run]].
+- **Nautilus's typed writers are atomic.** Ingest needs no staging area of its own; it only mirrors the rename for the files it writes with pyarrow. See [[Data]].
 - **`dispose_on_completion=False` is required.** With the default, the run returns normally but the cache has no account, positions or funding adjustments. See [[Run]].
 
 ## Golden-run tests

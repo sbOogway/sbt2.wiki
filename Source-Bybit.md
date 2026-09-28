@@ -40,7 +40,7 @@ Days Bybit doesn't serve (download reports them as missing) can be added to the 
 - The funding parser checks that every `ts_event` is an exact multiple of its `interval` since the Unix epoch and raises `FundingOffGridError` otherwise: nautilus silently skips a record off that grid (see [[Crypto perpetuals]]).
 - Trade timestamps are decimal epoch seconds with 3 or 4 fractional digits (`1585180818.434`); they are parsed from the string to keep exact nanoseconds. A day's dump is read whole (about 1M rows for BTC) and sorted stably by time, since older dumps run newest-first.
 - Aggressor side is the dump's `side` (`Buy`/`Sell`), trade id its `trdMatchID`, and `ts_init` = `ts_event`.
-- A mark-price kline is `[start, open, high, low, close]`, newest first. Each close becomes one `MarkPriceUpdate` stamped at the **end** of its minute (`start + 60 s`): that's when the close is known, so a backtest never sees it a minute early.
+- A mark-price kline is `[start, open, high, low, close]`, newest first. Each close becomes one `MarkPriceUpdate` stamped **1 ns before the end** of its minute (`start + 60 s − 1 ns`): the close is known at the end of the minute, so a backtest never sees it a minute early, and the day's last close stays inside the day's catalog file bounds `[day start, day end − 1 ns]` (see [[Data]]). Each catalog day then comes from its own raw file alone.
 - Prices are built at the instrument's `price_precision`, not with `make_price`: `make_price` rounds to `price_increment`, and mark prices fall between ticks (BTCUSDT mark 93396.41 on a 0.10 tick).
 - L2 is newline-delimited JSON: one `snapshot`, then `delta` messages. `ts_event` = `cts` (matching-engine time), `ts_init` = `ts` (push time).
 - Each L2 file ends with the next day's opening snapshot, which is trimmed off.
@@ -59,7 +59,7 @@ Days Bybit doesn't serve (download reports them as missing) can be added to the 
 | Today's instrument spec, fail loudly on mismatch | History isn't served. A loud failure beats v1's guessed specs. |
 | Funding uses mark price | That's what Bybit charges on. |
 | Funding interval kept in the instrument snapshot's `info` | Nautilus's instrument has no field for it; a missing funding `interval` needs a source, and the snapshot is the dated spec. |
-| Mark price at the kline's close time | Stamping the close at the kline's open would leak a minute of future into a backtest. |
+| Mark price 1 ns before the kline's close time | Stamping the close at the kline's open would leak a minute of future into a backtest; stamping it exactly at the close puts a day's last mark price in the next day's file. |
 | Trades sorted in memory, not reversed | Robust to any order in the dump; a day fits in memory. |
 
 ## Deferred and open
@@ -67,6 +67,5 @@ Days Bybit doesn't serve (download reports them as missing) can be added to the 
 Asset-class items (funding, liquidation) are on [[Crypto perpetuals]].
 
 
-- **Mark price at the day boundary:** stamped at the end of its minute, a day's last mark price lands at 00:00:00 of the next day, outside the day's catalog file bounds `[day start, day end − 1 ns]` (see [[Data]]). Ingest must move it to the next day's file, or the stamp becomes `start + 60 s − 1 ns`. To settle with ingest.
 - **RPI trades:** Retail Price Improvement trades are marked in the dump. Currently absent on perps, but present on spot.
 - **Depth-10 snapshots:** sampled top-of-book data for cheaper strategies. Add when a strategy needs it.

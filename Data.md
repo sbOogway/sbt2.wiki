@@ -51,14 +51,20 @@ Each source adapter supplies the **parsers** that turn its raw format into these
 
 Every spec fetch is kept with its date. Ingest writes the snapshot it used into the catalog as the nautilus instrument, with `ts_init` set to the snapshot date, so **the catalog's instrument is the record** of which snapshot was used. If a newer snapshot differs from the instrument in the catalog, ingest **fails loudly** unless a re-ingest is requested, so old runs stay reproducible.
 
+- The snapshot used is the **newest** one in `data/raw` for the symbol.
+- Specs are compared without their timestamps: a newer snapshot with the same spec keeps the catalog's instrument, and its older date.
+- A re-ingest (`sbt2 ingest --reingest`) removes the instrument and **all its day files**, then writes the new instrument and the requested days. Price and size precision shape every tick, so days built with the old spec don't stay.
+
 ### Writing
 
 - **Nautilus's public writers.** v2's catalog is Rust; its typed writers (`write_trade_ticks`, `write_order_book_deltas`, `write_mark_price_updates`, `write_instruments`, …) take explicit `start` / `end` bounds, which is all the day naming below needs. No private internals.
 - **Funding rates are the exception.** v2 has no Python writer for `FundingRateUpdate`, so ingest writes that file itself, taking the schema from nautilus (`serialization.get_arrow_schema_bytes(FundingRateUpdate)`) rather than hard-coding it, in nautilus's layout (`data/funding_rates/{instrument_id}/`). The schema already changed between rc5 and rc6 (timestamp columns, a new `identifier` column). A round-trip test checks that nautilus streams it back unchanged (see [[Quality]]). It switches to a public writer once one exists.
 - **One file per (instrument, data type, UTC day), named with the whole day's bounds** (`[day start, day end − 1 ns]`), not the first and last timestamps in it. Nautilus reads a catalog's coverage from file names, so the days then join into one continuous interval and a missing day shows up as an exact gap (see *catalog* below).
-- **Empty days get a zero-row file.** A day the source serves but that holds no rows (e.g. no trades) is still written, as a file with nautilus's schema and no rows, named with the day's bounds. Nautilus counts it as covered, streams across it and returns no rows for it, so the day is not a gap. The typed writers write no file for an empty list, so ingest writes this file itself with pyarrow, like funding. Pinned by the characterization test `test_empty_day.py` (see [[Quality]]).
-- **Day-atomic.** A day's chunks are written to a staging area and moved in only when the day is complete. A crash never leaves a partial day, and re-runs skip days whose file already exists.
-- Chunk boundaries never split a timestamp. Catalog files are closed intervals and must not overlap.
+- **Empty days get a zero-row file.** A day the source serves but that holds no rows (e.g. no trades) is still written, as a file with nautilus's schema and no rows, named with the day's bounds. Nautilus counts it as covered, streams across it and returns no rows for it, so the day is not a gap. The typed writers write no file for an empty list, so ingest writes this file itself with pyarrow, like funding. Pinned by the characterization test `test_empty_day.py` (see [[Quality]]). The file must carry the **schema metadata** nautilus's writers add (`instrument_id`, and `price_precision` / `size_precision` for the types that have them): without it, a query over a zero-row file with no non-empty neighbour fails with `Missing metadata key: instrument_id`.
+- **Day-atomic.** A day file appears only once complete, so a crash never leaves a partial day, and re-runs skip days whose file already exists. Nautilus's typed writers already write under `<file>#N` and rename when done, and its reader ignores such names (pinned by `test_atomic_write.py`, see [[Quality]]). The files ingest writes with pyarrow follow the same pattern with a `#sbt2` suffix.
+- **One writer call per day**, with the whole day in memory. Chunked writes, whose boundaries never split a timestamp, come with L2 (M6), when a day no longer fits.
+- Every record's `ts_init` must fall inside its day's bounds, else ingest raises `OutsideDayError` and writes nothing for that day.
+- A day without a raw file is reported as **missing** and skipped; known-gap days are skipped silently.
 
 ### Verification
 

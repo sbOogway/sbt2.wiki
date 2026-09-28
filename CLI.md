@@ -5,7 +5,7 @@
 | Command | What it does |
 |---|---|
 | `sbt2 download` | Fetch raw data from a source (e.g. `--source bybit`) into `data/raw`. |
-| `sbt2 ingest` | Convert raw files into the catalog. |
+| `sbt2 ingest` | Convert raw files from `data/raw` into the catalog, for `--source`, `--symbol` (repeatable) and an inclusive `--start` / `--end` range of UTC days. `--type` picks data types (default: all the source serves); `--reingest` accepts a changed instrument spec and rebuilds its days (see [[Data]]). Days without a raw file are logged as missing; a failure exits with status 1. |
 | `sbt2 data status` | Show which symbols, data types and days are in the catalog, and flag gaps. |
 | `sbt2 run <spec.toml>` | Expand a spec file and execute the runs, in parallel. A few overrides are allowed, e.g. `--segment`. |
 | `sbt2 report` | Generate a tearsheet or comparison for stored runs. `--benchmark` overrides the strategy's default. |
@@ -17,7 +17,7 @@
 |---|---|---|
 | `--log-level DEBUG\|INFO\|WARNING\|ERROR` | global, before the command | Level of the `sbt2` logger and of nautilus's stdout log. Default `INFO`. |
 | `--log-file PATH` | global | Also write the `sbt2` log to a file. |
-| `--data PATH` | `run` | The data root: the catalog is read from `PATH/catalog` and results go to `PATH/results`. Default `data`. |
+| `--data PATH` | `run`, `download`, `ingest` | The data root: raw files live in `PATH/raw`, the catalog in `PATH/catalog` and results in `PATH/results`. Default `data`. |
 
 Venue profiles are read from `config/venues.toml`, relative to the working directory.
 
@@ -25,6 +25,6 @@ Until `batch` exists (see [[Run]]), `sbt2 run` executes its one run **in-process
 
 ## Output
 
-- Standard Python logging (levels, optional log file) plus progress bars for batches and downloads.
+- Standard Python logging (levels, optional log file) plus progress bars for batches, downloads and ingests.
 - **No `print` in library code.**
 - The CLI configures only the `sbt2` logger (stderr, plus the optional file), never the root logger.
