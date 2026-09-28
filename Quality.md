@@ -47,6 +47,7 @@ Each test protects a design decision. When one fails after an upgrade, the decis
 |---|---|---|
 | `test_funding_settlement.py` | Funding = rate × **mark** notional, recorded as a `PositionAdjusted` (`FUNDING`); never settles without `interval`; settles **only when `ts_event` is an exact multiple of `interval` since the Unix epoch**; a position opened at the funding timestamp pays it, one opened 1 ns later doesn't; reversing a netting position moves its funding adjustments into a **position snapshot** | Native funding in [[Crypto perpetuals]], the carry ledger in [[Results]], funding ingest in [[Source Bybit]] |
 | `test_venue.py` | A venue without an explicit `fee_model` is refused; positions are valued at mark price by default and at quotes with `use_mark_prices=False` | Venue profiles in [[Spec]], valuation in [[Run]] |
+| `test_liquidation.py` | With liquidation on, a position that falls below maintenance margin is closed when quotes stream, and never when only trades and mark prices do | Liquidation off by default and the pre-flight liquidation check in [[Crypto perpetuals]] and [[Run]] |
 | `test_portfolio_snapshots.py` | The default equity curve snapshots at start, every UTC midnight and end; `equity_curve=False` turns it off; `snapshot_interval_ms` samples only while a position is open | Equity from portfolio snapshots in [[Run]] |
 | `test_internal_bars.py` | `INTERNAL` time bars built from trades close on the right edge, include a trade exactly on the boundary, and never emit the trailing partial bar | Bars built at run time in [[Data]] |
 | `test_catalog.py` | Files are named after the `start`/`end` passed to the writer (after the first and last timestamps without them); adjacent day files form one covered interval; a missing day is reported exactly; there is no Python funding writer; a hand-written funding file in nautilus's schema reads back unchanged | Day files and coverage in [[Data]] |
@@ -85,9 +86,7 @@ Measured on a 20-core, 23 GB machine (January 2025 plus warm-up, 33 days, 76.1M 
 | Step | Wall time | Peak RSS |
 |---|---|---|
 | `sbt2 download` | 29 s | 0.3 GB |
-| `sbt2 ingest` | 3 min 42 s | 6.7 GB |
-| `sbt2 run` (71.7M engine iterations) | 2 min 27 s, about 490k trades/s | 1.1 GB |
+| `sbt2 ingest` | 2 min 28 s | 6.8 GB, on the busiest day (see [[Data]]) |
+| `sbt2 run` (71.7M engine iterations) | 54 s, about 1.5M trades/s | 1.2 GB |
 
-That is fast enough to keep building bars at run time (see [[Decisions]]).
-
-At the default `INFO` log level, nautilus logs a warning for every trade while a position is open (`Cannot calculate unrealized PnL … no quotes`). A trades-only perp run has no quotes, so that's 18.5M log lines for the month, and the run takes 2 min 50 s instead of 2 min 27 s.
+That is fast enough to keep building bars at run time (see [[Decisions]]). Before liquidation was turned off for runs without quotes, the same run took 2 min 27 s and logged 18.5M warnings (see [[Crypto perpetuals]]).

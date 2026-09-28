@@ -19,9 +19,11 @@ A run spec is **the complete description of one backtest: everything needed to r
 | On which simulated exchange? | venue profile `bybit_linear` |
 | Capital, seed | `capital = "10000 USDT"` (nautilus money, becomes the venue's `starting_balances`), `seed = 42` |
 | Equity sampling | `equity_interval = "1h"` (default) |
+| Liquidation | `liquidation = true` or `false`; overrides the venue profile's `liquidation_enabled` |
 
 - It contains no results, output paths, report options or storage locations. Anything that doesn't change the backtest stays out, so it can't change the hash. The **benchmark** is therefore not in the run spec: it's strategy metadata, overridable when generating a report (see [[Results]]).
 - The equity interval *is* in the run spec, because it changes the output.
+- `liquidation` is a venue argument, so it's hashed. Pre-flight refuses `liquidation = true` on a run that streams no quotes (see [[Run]]).
 - The **seed** has a fixed default, so random fill models stay reproducible. It goes into the fill model's `random_seed`, the only place nautilus takes one; without a fill model it changes nothing, not even the hash.
 
 ## Spec files and batches
@@ -87,7 +89,7 @@ It selects nautilus built-ins:
 | Fills | One of nautilus's fill models (`OneTickSlippageFillModel`, `SizeAwareFillModel`, `ProbabilisticFillModel`, …). With L2 data, market orders walk the real book. |
 | Latency | `LatencyModel` |
 | Margin | `StandardMarginModel` / `LeveragedMarginModel`, or a cash account |
-| Liquidation | venue config (`liquidation_enabled`, `liquidation_trigger_ratio`, `liquidation_cancel_open_orders`), where the asset class has it |
+| Liquidation | venue config (`liquidation_enabled`, `liquidation_trigger_ratio`, `liquidation_cancel_open_orders`), where the asset class has it; a spec's `liquidation` key overrides `liquidation_enabled` |
 | Carry | perp funding is settled by the venue itself from streamed `FundingRateUpdate`s; `modules` holds a carry module only for an asset class nautilus doesn't cover |
 | Account | account type, settlement currency, netting or hedging, leverage, starting balance |
 

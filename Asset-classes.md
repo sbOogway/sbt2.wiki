@@ -11,7 +11,7 @@ A plug-in is an **asset profile** (`AssetProfile`), keyed by nautilus's own clas
 | Trading calendar | [[Run]] (coverage checks, equity sampling), [[Results]] (annualization) | 24/7 |
 | Annualization basis | [[Results]] metrics, as nautilus's `period` (default 252) | 365 days |
 | Carry | [[Run]]: nautilus-native settlement, or a custom carry module where nautilus has none | funding, native in nautilus |
-| Margin and liquidation defaults | venue profiles ([[Spec]]) | leveraged margin, liquidation on |
+| Margin and liquidation defaults | venue profiles ([[Spec]]) | leveraged margin, liquidation off (nautilus liquidates only on quotes) |
 | Reference prices needed | [[Data]] (download), carry, valuation, benchmarks | mark price |
 | Valuation price | [[Run]]: nautilus portfolio valuation (`PortfolioConfig.use_mark_prices`), recorded in its equity snapshots; [[Results]] benchmarks | mark price |
 | Buy-and-hold convention | [[Results]] benchmarks | perp price, no funding, entry fee only |

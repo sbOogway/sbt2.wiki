@@ -11,7 +11,7 @@ The first [[asset class|Asset classes]]. First data source: [[Source Bybit]] (li
 | Calendar | 24/7, no sessions |
 | Annualization | 365 days |
 | Account | margin account in the settlement currency (USDT for linear perps), netting (one-way mode), leverage |
-| Liquidation | venue config `liquidation_enabled`, `liquidation_trigger_ratio`, `liquidation_cancel_open_orders` |
+| Liquidation | off by default; venue config `liquidation_enabled`, `liquidation_trigger_ratio`, `liquidation_cancel_open_orders`, or the spec's `liquidation` key. Only works on runs that stream quotes (below) |
 | Carry | funding, settled natively by nautilus's simulated venue (below) |
 | Reference prices | mark price |
 | Valuation price | mark price, for mark-to-market equity: `PortfolioConfig(use_mark_prices=True)`, fed by `MarkPriceUpdate` from the catalog |
@@ -29,6 +29,14 @@ Nautilus v2's simulated venue **settles funding itself**; sbt2 has no funding co
 
 Funding rates and mark prices are downloaded by the source and ingested into the catalog as `FundingRateUpdate` / `MarkPriceUpdate`, and stream with the run.
 
+## Liquidation
+
+Nautilus's simulated venue checks maintenance margin on every data event, but it prices open positions **only at the top-of-book quote** (bid for longs, ask for shorts), not at mark price. A run that streams trades and mark prices but no quotes, which is every bar strategy on trades, can therefore **never liquidate**. Instead nautilus logs a warning for every trade while a position is open. Pinned by the characterization test `test_liquidation.py` (see [[Quality]]).
+
+- The crypto-perp default is **liquidation off**. A run can turn it on with `liquidation = true` in its spec (see [[Spec]]), and pre-flight refuses that unless the run streams quotes (see [[Run]]).
+- With liquidation off, a position whose equity falls below maintenance margin stays open, and equity can go negative. Treat a run that gets near zero equity as blown.
+- The check is costly as well as noisy: on a month of BTCUSDT (76M trades) the run took 2 min 27 s with liquidation on and 54 s with it off.
+
 ## Decisions
 
 | Decision | Why |
@@ -38,6 +46,7 @@ Funding rates and mark prices are downloaded by the source and ingested into the
 | 365-day annualization | Crypto trades every day. v1 used 252. |
 | Benchmark = perp price, no funding, entry fee only | A perp benchmark that pays funding blurs the comparison; spot data isn't downloaded, and the perp price tracks spot closely. |
 | Mark-to-market at mark price | The exchange values positions at mark price for margin and liquidation too. |
+| Liquidation off by default; on only for runs that stream quotes | Nautilus liquidates only on quotes, so with trades alone it was silently never applied, while logging a warning per trade and slowing the run 2.7×. |
 
 ## Open items
 
