@@ -41,7 +41,7 @@ Terms used across this wiki, grouped by topic.
 |---|---|
 | **Data source / source adapter** | A plug-in that knows how to fetch and parse one provider's raw data. See [[Data sources]]. |
 | **Catalog** | nautilus's `ParquetDataCatalog`: nautilus data types stored as parquet files. Written only by ingest, in [[Data]]. |
-| **Instrument spec** | An exchange's definition of an instrument: tick size, precision, lot size, margin, fees. Kept as dated **snapshots**. |
+| **Instrument spec** | An exchange's definition of an instrument: tick size, precision, lot size, margin. Kept as dated **snapshots**. Fees are set on the venue profile, not the spec. |
 | **Tick size / price precision** | The smallest price step, and the number of decimals prices are written with. |
 | **L1 / L2 / L3** | Order-book depth. L1 is best bid/ask only; **L2** is every price level with its total size; L3 is every individual order. |
 | **Snapshot / delta** | A snapshot is the full book at one moment; a delta is one change to a level after that. |
