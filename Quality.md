@@ -12,9 +12,9 @@ v1 had no lint, no type checking and no CI. v2 has all of them from day one.
 | **Lint + type checking** | ruff and a type checker, enforced. |
 | **CI** | **Woodpecker CI** (v3), self-hosted with rootless Podman, with GitHub as the forge. Pull requests from forks need approval before they run. |
 
-nautilus_trader **v2** is **pinned to an exact release**, currently `2.0.0rc6.dev20260927+18861`.
+nautilus_trader **v2** is **pinned to an exact release**, currently `2.0.0rc6.dev20260927`.
 
-That's a `develop` wheel, not on PyPI, so the project adds Nautech's package index for this one package only and the lockfile records the exact wheel:
+That's a `nightly` wheel, not on PyPI, so the project adds Nautech's package index for this one package only and the lockfile records the exact wheel:
 
 ```toml
 [[tool.uv.index]]
@@ -26,7 +26,14 @@ explicit = true
 nautilus-trader = { index = "nautech" }
 ```
 
-with `"nautilus_trader==2.0.0rc6.dev20260927+18861"` in the dependencies. CI installs from the lockfile. Nautilus is never built from source here: it needs more memory than the local machine has.
+with `"nautilus_trader==2.0.0rc6.dev20260927"` in the dependencies. CI installs from the lockfile. Nautilus is never built from source here: it needs more memory than the local machine has.
+
+**Retention on Nautech's index** (nautilus README, "Retention policies"):
+- `develop` wheels (`.devYYYYMMDD+run`, a CI run number) keep **only the most recent build**, so the next merged commit deletes them. **Never pin one.** The earlier pin `2.0.0rc6.dev20260927+18861` was one, and CI got a 404 the next day.
+- `nightly` wheels (`.devYYYYMMDD`) keep the **30 most recent publication dates**, so roughly a month.
+- PyPI releases are permanent.
+
+A nightly pin therefore expires. Before it ages out, move to a PyPI release, or bump to a newer nightly through the upgrade steps below.
 
 Upgrading: release candidates still change the API (rc5 → rc6 renamed methods and fee-model arguments), so upgrades are deliberate. Bump the pin, run `uv run pytest -m characterization` first, then the golden-run tests. A golden run includes funding, so a nautilus change to funding settlement fails CI.
 
