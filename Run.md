@@ -77,4 +77,4 @@ The **result identity** is `(spec hash, code identity, data fingerprint)`. See [
 
 ## Errors
 
-Typed errors: missing data, instrument/asset-class mismatch, test already seen, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` stops the whole program with that error. Nothing here prints; it logs.
+Typed errors: missing data, instrument/asset-class mismatch, snapshot buffer overflow (the pre-flight ones share `PreflightError`), test already seen, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` stops the whole program with that error. Nothing here prints; it logs.

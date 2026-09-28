@@ -12,6 +12,7 @@ Each adapter implements the `Source` protocol in `sources/base.py`. Other module
 | `day_file(symbol, data_type, day)` | a `RawFile` for that day |
 | `instrument_snapshot(symbol, taken_on)` | a `RawFile` for today's instrument spec, named with the date it's taken on |
 | `instrument_id(symbol)` | the source's nautilus `InstrumentId` format |
+| `symbol(instrument_id)` | the inverse of `instrument_id`, so [[Run]] can fetch a spec's instruments by symbol |
 | `known_gaps` | the gaps below, as (instrument id, data type, day) |
 | `parse(path, data_type, instrument)` | a raw day file's records as nautilus types, in time order, for ingest; the instrument gives precisions and anything else the parser needs |
 | `parse_instrument(path)` | the instrument of a snapshot, with `ts_init` at the start of the day it was taken on |

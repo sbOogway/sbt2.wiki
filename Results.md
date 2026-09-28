@@ -17,7 +17,7 @@ A `ResultStore` **interface**, so the backend can be swapped without touching ot
 **Default backend:**
 - `results/runs/{run_id}/` under the root as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a one-row `summary.parquet`.
 - A run's folder and its resolved spec are written when it starts; the backtest then writes directly into it. There is no staging area.
-- The summary holds the run_id, spec hash, strategy and its lineage, parameters, universe, split and part, code identity, data fingerprint, the contamination mark, and headline metrics. It is written **last**, so only a finished run has one.
+- The summary holds the run_id, spec hash, strategy and its lineage, parameters, universe, split and part, code identity, data fingerprint, the known-gap days the run skipped (`known_gaps`, one `"instrument data-type day"` string each), the contamination mark, and headline metrics. It is written **last**, so only a finished run has one.
 - The **index** is a DuckDB **view** over `runs/*/summary.parquet`, not a table. Nothing writes to it: there's no single-writer rule, no parent-side index step, and nothing to keep in sync. Deleting a run means removing its folder.
 - **Every run is kept**, optimiser candidates included, so any result can be looked up later.
 

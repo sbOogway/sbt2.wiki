@@ -58,7 +58,7 @@ Resolving replaces every name with its contents, using nautilus's own argument n
 
 Spec imports the strategy here **for metadata only** (parameter schema, defaults, warm-up). The **resolved** run spec is hashed, so the same hash always means the same backtest, even if a venue profile changes.
 
-The hash is SHA-256 over the **resolved spec as canonical JSON** (sorted keys, enums by name, decimals as strings). Machine-only fields (catalog path, `chunk_size`) are never part of it. v2's config objects have no JSON form, can't be pickled, and two identical configs don't compare equal; `BacktestRunConfig.id` is a random UUID. So nautilus can't hash it for us.
+The hash is SHA-256 over the **resolved spec as canonical JSON** (sorted keys, enums by name, decimals as strings). Machine-only fields (catalog path, `chunk_size`) and the venue profile's `source` are never part of it: where data comes from is covered by the data fingerprint. v2's config objects have no JSON form, can't be pickled, and two identical configs don't compare equal; `BacktestRunConfig.id` is a random UUID. So nautilus can't hash it for us.
 
 Unknown or mistyped strategy parameters fail **before** anything runs, with a message listing the valid ones. Strategies are referenced by import path, so there's no registry to maintain and names can't silently collide. v1 had a duplicate registry key that made one strategy unreachable.
 
@@ -116,4 +116,4 @@ Splits are `Splitter` objects, part of the run spec, not named in config. `Split
 
 ## Errors
 
-Typed errors: unknown spec key (listing the valid ones), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind or venue profile, fractions that aren't positive or add up to 1 or more, dates outside the period or out of order, fractions mixed with dates, instrument on another venue.
+Typed errors: unknown spec key (listing the valid ones), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind or venue profile, venue profile without a `source`, fractions that aren't positive or add up to 1 or more, dates outside the period or out of order, fractions mixed with dates, instrument on another venue.
