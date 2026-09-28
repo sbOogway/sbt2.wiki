@@ -20,7 +20,7 @@ C4Context
 
   Person(researcher, "Researcher", "Writes strategies in their own package, runs backtests from Python or the CLI, reads reports")
 
-  System(sbt2, "sbt2", "Backtesting package on nautilus_trader: data pipeline, splits, optimisation, out-of-sample lock, isolated runs, stored results")
+  System(sbt2, "sbt2", "Backtesting package on nautilus_trader: data pipeline, splits, optimisation, test lock, isolated runs, stored results")
 
   System_Ext(source, "Data source", "e.g. Bybit public dumps and REST API: trades, L2, instrument specs, funding, mark price")
   System_Ext(bench, "External benchmark", "Optional series supplied as a file")
@@ -44,7 +44,7 @@ C4Container
   System_Ext(source, "Data source", "e.g. Bybit")
 
   System_Boundary(sbt2, "sbt2") {
-    Container(parent, "sbt2 parent process", "Python API or CLI", "download, ingest, spec loading, pre-flight, the out-of-sample lock, batch orchestration, optimisation, reports")
+    Container(parent, "sbt2 parent process", "Python API or CLI", "download, ingest, spec loading, pre-flight, the test lock, batch orchestration, optimisation, reports")
     Container(child, "Backtest process", "Python + nautilus_trader v2", "One fresh process per run, under a cgroup memory cap. Runs run.execute with the user's strategy")
     Container(notebook, "Notebook", "Jupyter + pandas", "Research through the data loaders")
     Container(userpkg, "Strategy package", "the user's Python package", "Strategies on the sbt2 base, installed next to sbt2")
@@ -68,7 +68,7 @@ C4Container
   Rel(child, userpkg, "Imports the strategy")
   Rel(parent, raw, "Writes, then ingests")
   Rel(parent, catalog, "Only writer; reads coverage")
-  Rel(parent, results, "Queries, deletes; the lock reads out-of-sample runs")
+  Rel(parent, results, "Queries, deletes; the lock reads test runs")
   Rel(child, catalog, "Streams the run's window")
   Rel(child, results, "Writes its run folder and summary via the sink")
   Rel(notebook, catalog, "Reads via loaders")
@@ -135,13 +135,13 @@ C4Component
   Container_Boundary(parent, "sbt2 parent process") {
     Component(cli, "cli", "Python", "Thin commands. No logic")
     Component(api, "api", "Python", "sbt2.backtest: the core both front-ends call")
-    Component(optimise, "optimise", "Python", "Optimiser interface, grid search, objectives; ranks in-sample candidates")
+    Component(optimise, "optimise", "Python", "Optimiser interface, grid search, objectives; tunes on train, ranks on validation")
     Boundary(mspec, "spec", "module") {
       Component(spec, "spec", "Python", "Parse, expand, resolve, hash. Splits, venue profiles")
     }
     Boundary(mrun, "run", "module") {
       Component(batch, "batch", "Python", "Fresh process per run, memory caps, parallelism = budget / per-run cap. Crashes on any failure")
-      Component(preflight, "preflight", "Python", "Fetch missing data, coverage, instrument type, out-of-sample lock")
+      Component(preflight, "preflight", "Python", "Fetch missing data, coverage, instrument type, test lock")
     }
     Boundary(mresults, "results", "module") {
       Component(store, "store", "ResultStore interface", "Sinks, summaries, index view, queries, delete")
@@ -169,7 +169,7 @@ C4Component
   Rel(optimise, store, "Ranks by objective")
   Rel(batch, preflight, "Checks each run")
   Rel(preflight, catalogread, "Fetch, coverage, types")
-  Rel(preflight, store, "Earlier out-of-sample runs")
+  Rel(preflight, store, "Earlier test runs")
   Rel(batch, child, "Spawns")
   Rel(batch, store, "Sink per run")
   Rel(store, metrics, "Headline metrics at finalize")
@@ -240,7 +240,7 @@ C4Dynamic
   Rel(cli, spec, "Parse, expand, resolve, hash (via api)")
   Rel(cli, batch, "Resolved run specs (via api)")
   Rel(batch, preflight, "Check each run")
-  Rel(preflight, catalog, "Fetch missing days, coverage, types; OOS lock")
+  Rel(preflight, catalog, "Fetch missing days, coverage, types; test lock")
   Rel(batch, child, "Spawn, at most budget / per-run cap at once")
   Rel(child, catalog, "Stream the run's window")
   Rel(child, results, "Write the run folder through the sink; summary last")

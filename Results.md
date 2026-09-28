@@ -22,7 +22,7 @@ A `ResultStore` **interface**, so the backend can be swapped without touching ot
 - **Every run is kept**, optimiser candidates included, so any result can be looked up later.
 
 Rules:
-- **A failed run crashes the program** (see [[Run]]). It has no summary, so it isn't listed; its partial folder stays until deleted. Any in-sample run can be deleted. **Out-of-sample runs can't**: the out-of-sample lock reads them (see [[Run]]), and deleting one would unlock its dates.
+- **A failed run crashes the program** (see [[Run]]). It has no summary, so it isn't listed; its partial folder stays until deleted. Any train or validation run can be deleted. **Test runs can't**: the test lock reads them (see [[Run]]), and deleting one would unlock its dates.
 - **Result identity** is `(spec hash, code identity, data fingerprint)`. The spec hash alone says what was asked for, not which code or data ran. `sbt2 runs list` groups by result identity, so reruns of an identical backtest show together and runs that only share a spec hash don't.
 - Cross-sectional runs record their universe and carry a **survivorship warning** when the data source can't provide delisted instruments.
 - The store covers results only. The catalog uses nautilus's own storage layer, and raw downloads stay local files.
@@ -54,7 +54,7 @@ Rules:
 Tearsheets and comparisons are generated **on demand**, never automatically after every run.
 
 - **Single run:** nautilus's own tearsheet, built offline from the stored run with `create_tearsheet_from_stats` (plotly HTML): equity, drawdown, monthly returns heatmap, returns distribution, rolling Sharpe, yearly returns and the stats table, with the benchmark overlaid when one is set. It is QuantStats-like, so no QuantStats dependency. sbt2 adds only its own panels through `register_chart`: the cost waterfall (gross → fees → carry → net) and per-instrument breakdowns.
-- **Comparisons:** in-sample vs out-of-sample with the degradation stated plainly, and batch tables across parameters, symbols or strategies.
+- **Comparisons:** train vs validation vs test with the degradation stated plainly, and batch tables across parameters, symbols or strategies.
 
 ### Benchmarks
 

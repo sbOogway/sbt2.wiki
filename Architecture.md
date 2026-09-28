@@ -11,7 +11,7 @@ Diagrams of everything on this page: [[C4 model]]. The user's view of the packag
 | [[Data]] | raw files, the catalog | `download` (network → raw), `ingest` (raw → catalog, the only catalog writer), `catalog` (coverage and fingerprints from nautilus's catalog, notebook loaders) |
 | [[Spec]] | what to run and on which dates | parse and expand spec files, **resolve and hash**, splits, venue profiles |
 | [[Strategy]] | the strategy base | the thin base over nautilus's `Strategy` (metadata, search space, bar subscriptions, warm-up gate), strategy loading and parameter resolution, sizing helpers and risk guards |
-| [[Run]] | executing backtests | pre-flight (fetching missing data, checks, the out-of-sample lock), `execute` (one backtest in-process: the engine), `batch` (fresh processes, memory caps) |
+| [[Run]] | executing backtests | pre-flight (fetching missing data, checks, the test lock), `execute` (one backtest in-process: the engine), `batch` (fresh processes, memory caps) |
 | [[Results]] | stored runs | `RunOutput` and the output sink, the `ResultStore` interface and backend, metrics, the `Report`, tearsheets and benchmarks |
 | `optimise` | nothing | the optimiser interface, grid search, objectives; runs its candidates through `run.batch` |
 | `api` | nothing | `sbt2.backtest`: the one core both front-ends call |
@@ -36,8 +36,8 @@ Each plug-in point defines its interface in its own package (`sources/base.py`, 
                                                   │
                                                   ▼
  data sources ──► data: download · ingest ◄── run: pre-flight ──► results store
-                         │                  (fetch missing days,   (OOS lock: earlier
-                         ▼                   coverage, types, lock)  out-of-sample runs)
+                         │                  (fetch missing days,   (test lock: earlier
+                         ▼                   coverage, types, lock)  test runs)
                    root/catalog                   │  one fresh process per run
                          │                        ▼
                          └──────────────► run: execute ◄── user's strategy (nautilus Strategy on the sbt2 base)
@@ -45,7 +45,7 @@ Each plug-in point defines its interface in its own package (`sources/base.py`, 
                                                   ▼
                          results: output sink ──► runs/{run_id}/ ──► summary written last
                                                                           │
-                                   optimise: rank in-sample candidates ◄──┤
+                                   optimise: rank candidates on validation ◄┤
                                                                           ▼
                                              results: Report, metrics, tearsheets, benchmarks
 ```
@@ -100,4 +100,4 @@ Full list of terms: [[Glossary]].
 - **Result identity**: `(spec hash, code identity, data fingerprint)`. Two runs are the same result only if all three match.
 - **RunOutput**: the raw facts a run produced: equity series, fills, positions, carry ledger and status, plus provenance.
 - **run_id**: a UUIDv7, unique per execution. Rerunning the same spec gives the same spec hash and a new run_id.
-- **Part**: in-sample or out-of-sample. See [[Spec]].
+- **Part**: train, validation or test. See [[Spec]].

@@ -1,6 +1,6 @@
 # Library
 
-**sbt2 is a published package.** A user installs it from PyPI, writes only a strategy in their own package, and sbt2 handles the rest: data, venue config, splits, optimisation, the out-of-sample lock, running and reporting. This page is the user's view; the module pages hold the details.
+**sbt2 is a published package.** A user installs it from PyPI, writes only a strategy in their own package, and sbt2 handles the rest: data, venue config, splits, optimisation, the test lock, running and reporting. This page is the user's view; the module pages hold the details.
 
 ## What the user writes
 
@@ -10,7 +10,7 @@ A nautilus strategy on the sbt2 base, and nothing else:
 from dataclasses import dataclass
 from typing import Annotated
 
-from sbt2 import Grid, Holdout, Range, Strategy, backtest
+from sbt2 import Grid, Range, Split, Strategy, backtest
 
 
 @dataclass(frozen=True)
@@ -27,17 +27,17 @@ class Trend(Strategy[TrendParams]):
 tuned = backtest(
     Trend,
     instruments=["BTCUSDT-LINEAR.BYBIT"],
-    period=("2021-01-01", "2025-01-01"),
-    split=Holdout(oos=0.25),
+    period=("2020-01-01", "2025-01-01"),
+    split=Split(validation=0.2, test=0.2),
     optimise=Grid(objective="sharpe"),
 )
 final = backtest(
     Trend,
     instruments=["BTCUSDT-LINEAR.BYBIT"],
-    period=("2021-01-01", "2025-01-01"),
-    split=Holdout(oos=0.25),
+    period=("2020-01-01", "2025-01-01"),
+    split=Split(validation=0.2, test=0.2),
     params=tuned.best_params,
-    part="out-of-sample",
+    part="test",
 )
 ```
 
@@ -53,29 +53,35 @@ Full nautilus, as described on [[Strategy]]; sbt2 puts no facade over the tradin
 
 ## Splits
 
-A split divides a backtest's `period` into two parts, **in-sample** and **out-of-sample**, and every run covers one part. Splits are `Splitter` objects; `Holdout` is the first:
-- `Holdout(oos=0.25)`: the last quarter of the period is out-of-sample;
-- `Holdout(oos_start="2024-01-01")`: out-of-sample starts on that date.
+A split divides a backtest's `period` into three **parts**, in time order:
 
-Either way the split resolves to dates, and the dates are hashed. There is no embargo: in-sample ends where out-of-sample starts. See [[Spec]].
+| Part | Used for | Runs |
+|---|---|---|
+| **train** | fitting: the optimiser tunes parameters here | as often as you like |
+| **validation** | checking what was fitted on data it wasn't fitted on: the optimiser ranks candidates here | as often as you like |
+| **test** | the final answer | once per strategy: locked |
 
-`WalkForward(train, test, step)` (M10) is another `Splitter`. Its rolling windows lie **inside in-sample**: each tunes on its train window and scores on its test window. Those windows serve as validation and are not locked.
+Splits are `Splitter` objects; `Split` is the first:
+- `Split(validation=0.2, test=0.2)`: the last 20% of the period is test and the 20% before it validation;
+- `Split(validation_start="2023-01-01", test_start="2024-01-01")`: the same by date.
+
+Either way the split resolves to dates, and the dates are hashed. There is no embargo: each part starts where the one before it ends. A call without `part` runs train and validation; test is only run when asked for. See [[Spec]].
 
 ## Optimisation
 
 - The **search space** is declared on the `Params` fields with `Annotated[..., Range(...)]`, so the strategy file is self-contained. Lists in a spec file override it.
 - The **optimiser** is pluggable. Grid search is built in; others (e.g. Optuna) plug in through the same interface.
 - The **objective** is a named sbt2 metric (`"sharpe"`) or any `Callable[[RunResult], float]`.
-- The optimiser tunes and ranks **in-sample only**. Every candidate is a stored run.
+- The optimiser **tunes on train and ranks on validation**: every candidate runs on both, the objective is scored on validation, and train scores are shown next to it to expose overfitting. Every candidate is a stored run. The optimiser never touches test.
 
-## The out-of-sample lock
+## The test lock
 
-The final out-of-sample part is judged **once per strategy**, so it can't quietly turn into in-sample.
+The test part is judged **once per strategy**, so it can't quietly turn into a second validation set. Validation isn't locked: it's the check you're meant to repeat.
 - **Lineage:** all versions of a strategy class, keyed by its qualified name (`my_strats.trend:Trend`).
 - **Version:** a hash of every module in the user's top-level package, recorded with each run (see *code identity* in [[Run]]).
-- An out-of-sample run is refused when its dates overlap an out-of-sample period its lineage already ran on, whichever version or parameters did it. Moving the boundary therefore doesn't escape the lock.
-- `reuse_oos=True` (`--reuse-oos`) overrides the refusal. The result is then marked **contaminated** for good, naming the earlier runs.
-- The lock reads the results store: an out-of-sample run counts from the moment it starts, and it can't be deleted (see [[Results]]).
+- A test run is refused when its dates overlap a test period its lineage already ran on, whichever version or parameters did it. Moving the boundary therefore doesn't escape the lock.
+- `reuse_test=True` (`--reuse-test`) overrides the refusal. The result is then marked **contaminated** for good, naming the earlier runs.
+- The lock reads the results store: a test run counts from the moment it starts, and it can't be deleted (see [[Results]]).
 - **Renaming or moving the class starts a new lineage** and escapes the lock. That is accepted: the lock guards against honest mistakes, not deliberate cheating.
 
 ## Data
@@ -110,6 +116,6 @@ The engine milestones (M2–M7) come first; the library ones follow.
 | Milestone | Delivers |
 |---|---|
 | M8: Installable library | the root and packaged config, no top-level `strategies` package in the wheel, the `backtest()` API with `Report`, automatic data |
-| M9: Optimisation and the OOS lock | `Range` on `Params`, the optimiser interface with grid search, objectives, the lock |
-| M10: Walk-forward and plug-ins | `WalkForward`, entry-point plug-ins for sources and venue profiles |
+| M9: Optimisation and the test lock | `Range` on `Params`, the optimiser interface with grid search, objectives, the lock |
+| M10: Walk-forward and plug-ins | walk-forward (its design is [[Deferred]] until then), entry-point plug-ins for sources and venue profiles |
 | M11: PyPI release | stable nautilus from PyPI, the tag-driven release pipeline |

@@ -10,7 +10,7 @@ The first use case is crypto perpetuals, documented on its own pages ([[Crypto p
 
 ## Guiding principles
 
-- **Use nautilus wherever it already does the job.** sbt2 is built on nautilus v2, whose Rust core settles funding, records mark-to-market equity, builds bars and writes the catalog. Write code only for real gaps (e.g. splits, the out-of-sample lock, stored results, the thin strategy base).
+- **Use nautilus wherever it already does the job.** sbt2 is built on nautilus v2, whose Rust core settles funding, records mark-to-market equity, builds bars and writes the catalog. Write code only for real gaps (e.g. splits, the test lock, stored results, the thin strategy base).
 - **Results must be trustworthy before they are convenient.** That means real instrument specs, real costs, carry costs (funding, borrow, rollover) in PnL and no look-ahead.
 - **Memory safety for L2:** data is streamed and runs are isolated. A single run can never take the machine down.
 - **Strategies are nautilus strategies.** A thin sbt2 base adds only what the pipeline needs: metadata readable without running, bar subscriptions and the warm-up gate.

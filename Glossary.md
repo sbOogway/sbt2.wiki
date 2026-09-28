@@ -2,22 +2,21 @@
 
 Terms used across this wiki, grouped by topic.
 
-## Validation and out-of-sample
+## Splits and out-of-sample
 
 | Term | Meaning |
 |---|---|
-| **Split** | Divides a run spec's period into in-sample and out-of-sample, e.g. `Holdout(oos=0.25)`. Resolved to dates. See [[Spec]]. |
-| **Part** | One side of a split: **in-sample** or **out-of-sample**. Each is run separately with fresh capital. |
-| **In-sample / out-of-sample (IS / OOS)** | In-sample is data you develop and tune on, as often as you like. Out-of-sample is data you didn't; it's the final check and is locked. Only out-of-sample results say anything about the future. |
+| **Split** | Divides a run spec's period into train, validation and test, e.g. `Split(validation=0.2, test=0.2)`. Resolved to dates. See [[Spec]]. |
+| **Part** | One section of a split: **train** (tune), **validation** (check what you tuned, as often as you like), **test** (final answer, locked). Each is run separately with fresh capital. |
+| **In-sample / out-of-sample (IS / OOS)** | In-sample is data you tuned on (train). Out-of-sample is data you didn't (validation, test). Only out-of-sample results say anything about the future. |
 | **Warm-up** | Data streamed before a part starts so indicators have history. Orders are blocked during warm-up and nothing in it is measured. Declared by the strategy from its parameters. |
 | **Leakage / look-ahead** | Any way information from the future, or from data you shouldn't see, reaches a decision. It makes results look better than they can be. |
-| **Walk-forward** | Rolling windows inside in-sample, each tuned on its train window and scored on its test window. It serves as validation; its windows are not locked. See [[Library]]. |
-| **Holdout** | The first `Splitter`: out-of-sample is the last fraction of the period or starts on a date. See [[Spec]]. |
-| **Splitter** | The interface that divides a backtest's period into parts (holdout, walk-forward, …). See [[Library]]. |
-| **OOS lock** | An out-of-sample run is refused when its lineage already ran on overlapping out-of-sample dates, unless overridden. See [[Run]]. |
+| **Walk-forward** | Repeating tune → check over rolling windows through history instead of one fixed split. [[Deferred]]. |
+| **Splitter** | The interface that divides a backtest's period into parts; `Split` is the first. See [[Library]]. |
+| **Test lock** | A test run is refused when its lineage already ran on overlapping test dates, unless overridden. See [[Run]]. |
 | **Lineage** | All versions of one strategy class, keyed by its qualified name. |
 | **Package hash** | Hash of every module in the strategy's top-level package. Part of the code identity. |
-| **Contaminated** | Marks an out-of-sample result that overrode the lock: its lineage had already run on those dates. |
+| **Contaminated** | Marks a test result that overrode the lock: its lineage had already run on those dates. |
 | **Survivorship bias** | Testing only on instruments that still exist today, silently skipping the ones that died or were delisted. It inflates cross-sectional results. |
 | **Point-in-time universe** | The set of instruments that actually existed at each moment in history. Removes survivorship bias. [[Deferred]]. |
 

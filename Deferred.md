@@ -5,6 +5,7 @@ Parked on purpose. Not forgotten.
 | Item | Notes |
 |---|---|
 | Delisted symbols / point-in-time universes | Needed to remove survivorship bias in cross-sectional strategies. Until then, cross-sectional runs carry a warning. |
+| Walk-forward | Planned for M10. How it relates to train / validation / test is decided when M10 starts. |
 | Multi-strategy accounts | Several strategies sharing one account. |
 | More asset classes and data sources | Added as plug-ins; see [[Asset classes]] and [[Data sources]]. |
 

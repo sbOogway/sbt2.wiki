@@ -6,7 +6,7 @@ Three parts:
 
 | Part | Job |
 |---|---|
-| `preflight` | Fetches missing data, runs the coverage and instrument checks and enforces the out-of-sample lock, before anything starts. |
+| `preflight` | Fetches missing data, runs the coverage and instrument checks and enforces the test lock, before anything starts. |
 | `execute` | **One backtest, in the current process** (the engine). Resolved spec + output sink in. Knows nothing of processes, batches or storage. |
 | `batch` | Fresh processes, memory caps, parallelism. |
 
@@ -17,7 +17,7 @@ Tests call `execute` directly with a temp-folder sink; `api` and `optimise` call
 1. **Fetch and coverage** via [[Data]]: every instrument must have every declared data type on every trading day of the asset class's calendar in `[start − warm-up, end)`, answered by nautilus's catalog from its file names. Missing days are first **downloaded and ingested** from the source the venue profile names. Days on the source's **known-gaps list** (see [[Data sources]]) are allowed and recorded in provenance. Any other day still missing fails the run *before* it starts, with a clear message.
 2. **Instrument check:** every instrument must be covered by the run's asset profile, i.e. its own nautilus `asset_class` and `instrument_class` match the profile's (`AssetProfile.covers`).
 3. **Snapshot check:** the part's length divided by the equity interval must fit nautilus's snapshot buffer (see *Equity* below).
-4. **Out-of-sample lock**, for an out-of-sample run only: the results store is asked for earlier out-of-sample runs of the same **lineage** (the strategy's qualified name) whose dates overlap this one, from any version and with any parameters. If there are any, the run is refused, naming them. `reuse_oos` (`--reuse-oos`) overrides this, and the run's summary is then marked **contaminated**, naming the earlier runs. A run counts from the moment it starts, when its folder and resolved spec are written, so a crashed out-of-sample run counts too. Renaming or moving the class starts a new lineage; see [[Library]].
+4. **Test lock**, for a test run only: the results store is asked for earlier test runs of the same **lineage** (the strategy's qualified name) whose dates overlap this one, from any version and with any parameters. If there are any, the run is refused, naming them. `reuse_test` (`--reuse-test`) overrides this, and the run's summary is then marked **contaminated**, naming the earlier runs. A run counts from the moment it starts, when its folder and resolved spec are written, so a crashed test run counts too. Validation isn't locked. Renaming or moving the class starts a new lineage; see [[Library]].
 
 There is no memory estimate. The per-run cap in `batch` is the only memory guard; see *Memory safety* below.
 
@@ -69,7 +69,7 @@ Every run records:
 - **run_id**: a UUIDv7, unique per execution and time-sortable
 - **spec hash** of the resolved spec
 - the **code identity**: the sbt2 version, the nautilus version and a hash of every module in the strategy's top-level package. The package hash covers uncommitted edits by construction, so there's no dirty-tree flag.
-- the strategy's **lineage** (its qualified name) and part, for the out-of-sample lock
+- the strategy's **lineage** (its qualified name) and part, for the test lock
 - a **data fingerprint** from the catalog files in the run's window and its instruments (see [[Data]]), plus any known-gap days it skipped
 - the settlement currency, the seed and the universe of instruments
 
@@ -77,4 +77,4 @@ The **result identity** is `(spec hash, code identity, data fingerprint)`. See [
 
 ## Errors
 
-Typed errors: missing data, instrument/asset-class mismatch, out-of-sample already seen, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` stops the whole program with that error. Nothing here prints; it logs.
+Typed errors: missing data, instrument/asset-class mismatch, test already seen, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` stops the whole program with that error. Nothing here prints; it logs.

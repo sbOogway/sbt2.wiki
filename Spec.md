@@ -15,7 +15,7 @@ A run spec is **the complete description of one backtest: everything needed to r
 | Which strategy? | `my_strats.orb:Orb` (an import path in a spec file, the class itself in Python; no registry) |
 | With which parameters? | `lookback = 20`, `stop_pct = 0.02` |
 | On which instruments? | `BTCUSDT-LINEAR.BYBIT` (a full nautilus `InstrumentId`) |
-| Over which period? | `period` 2021-01-01 to 2025-01-01, split `Holdout(oos=0.25)`, part `in-sample` |
+| Over which period? | `period` 2020-01-01 to 2025-01-01, split `Split(validation=0.2, test=0.2)`, part `train` |
 | On which simulated exchange? | venue profile `bybit_linear` |
 | Capital, seed | `capital = "10000 USDT"` (nautilus money, becomes the venue's `starting_balances`), `seed = 42` |
 | Equity sampling | `equity_interval = "1h"` (default) |
@@ -31,9 +31,9 @@ You write specs as TOML. A file may contain **lists**, and is then expanded into
 ```toml
 strategy    = "my_strats.orb:Orb"
 instruments = ["BTCUSDT-LINEAR.BYBIT", "ETHUSDT-LINEAR.BYBIT"]    # 2
-period      = [2021-01-01, 2025-01-01]
-split       = { holdout = { oos = 0.25 } }
-part        = "in-sample"
+period      = [2020-01-01, 2025-01-01]
+split       = { validation = 0.2, test = 0.2 }
+part        = "train"
 venue       = "bybit_linear"
 capital     = "10000 USDT"
 
@@ -42,7 +42,7 @@ lookback = [20, 50]                  # × 2 → 4 run specs
 stop_pct = 0.02
 ```
 
-With an `[optimise]` table (`optimiser = "grid"`, `objective = "sharpe"`), the optimiser searches the strategy's declared search space instead, and lists in `[params]` override it for their parameter. See [[Library]].
+With an `[optimise]` table (`optimiser = "grid"`, `objective = "sharpe"`), the optimiser searches the strategy's declared search space instead, tuning on train and ranking on validation, and lists in `[params]` override it for their parameter. See [[Library]].
 
 ## Resolve and hash
 
@@ -100,21 +100,20 @@ Rules carried over from v1's mistakes:
 
 ## Splits
 
-A split divides a run spec's `period` into two **parts**: **in-sample**, for developing and tuning as often as you like, and **out-of-sample**, the final check, which is locked (see [[Run]]). A run covers one part; `part` defaults to in-sample, and out-of-sample must be asked for.
+A split divides a run spec's `period` into three **parts**, in time order: **train**, where the optimiser tunes; **validation**, where it ranks candidates and where you check what was tuned, as often as you like; and **test**, the final answer, which is locked (see [[Run]]). A run covers one part. A spec file or `backtest` call without `part` expands into a train and a validation run; test must be asked for.
 
-Splits are `Splitter` objects, part of the run spec, not named in config. `Holdout` is the first:
+Splits are `Splitter` objects, part of the run spec, not named in config. `Split` is the first:
 
-| Form | Out-of-sample |
+| Form | Parts |
 |---|---|
-| `Holdout(oos=0.25)` (spec file: `holdout = { oos = 0.25 }`) | the last 25% of the period, rounded to a whole UTC day |
-| `Holdout(oos_start="2024-01-01")` (spec file: `holdout = { oos_start = 2024-01-01 }`) | from that date to the end of the period |
+| `Split(validation=0.2, test=0.2)` (spec file: `split = { validation = 0.2, test = 0.2 }`) | test is the last 20% of the period, validation the 20% before it, train the rest; each boundary rounded to a whole UTC day |
+| `Split(validation_start="2023-01-01", test_start="2024-01-01")` (spec file: `split = { validation_start = 2023-01-01, test_start = 2024-01-01 }`) | the same by date |
 
 - Resolving turns the split into the part's **dates**, and the dates are hashed. A fraction of an explicit `period` never moves when more data arrives; v1's fraction of the *loaded data* did.
-- **UTC, half-open `[start, end)`.** In-sample ends where out-of-sample starts: there is no embargo.
+- **UTC, half-open `[start, end)`.** Each part starts where the one before it ends: there is no embargo.
 - **Each part is run separately.** Each starts flat with fresh capital. Metrics cover only the part's own dates.
-- Warm-up may read data from before the part (out-of-sample's warm-up reads the end of in-sample). That's not leakage: nothing is traded, fitted or measured on it.
-- `WalkForward(train, test, step)` (M10) is another `Splitter`: rolling windows **inside in-sample**, each tuned on its train window and scored on its test window. They serve as validation and are not locked.
+- Warm-up may read data from before the part (validation's warm-up reads the end of train). That's not leakage: nothing is traded, fitted or measured on it.
 
 ## Errors
 
-Typed errors: unknown spec key (listing the valid ones), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind or venue profile, an `oos` fraction outside (0, 1), an `oos_start` outside the period, instrument on another venue.
+Typed errors: unknown spec key (listing the valid ones), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind or venue profile, fractions that aren't positive or add up to 1 or more, dates outside the period or out of order, fractions mixed with dates, instrument on another venue.
