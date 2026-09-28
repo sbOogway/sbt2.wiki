@@ -1,6 +1,6 @@
 # Data
 
-**Raw files and the catalog.** Three parts, one pipeline: `download` (network → raw files), `ingest` (raw files → catalog) and `catalog` (the read side). `download` and `ingest` never import each other.
+**Raw files and the catalog.** One pipeline, grouped by stage: `sources` (the source adapters, see [[Data sources]]), `download` (network → raw files), `ingest` (raw files → catalog) and `catalog` (the catalog's reader, and the writer only `ingest` uses). `download` and `ingest` never import each other.
 
 ## download
 
@@ -74,7 +74,7 @@ A built-in check replays a day's deltas through a nautilus `OrderBook` and compa
 
 ## catalog
 
-**The read side.** Everyone except `ingest` reads the catalog through here.
+**The catalog on disk.** A package of a reader, which everyone reads the catalog through, and a writer, which only `ingest` uses. How nautilus lays files out is its internal detail.
 
 There is no manifest. Nautilus's catalog answers everything from its file names and stored instruments, without reading any data:
 

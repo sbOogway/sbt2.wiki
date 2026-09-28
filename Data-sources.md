@@ -4,7 +4,7 @@ The framework is source-agnostic, just as it is asset-class-agnostic (see [[Asse
 
 ## The adapter interface
 
-Each adapter implements the `Source` protocol in `sources/base.py`. Other modules get one with `sbt2.sources.source(name, config)` and never import an adapter.
+Each adapter implements the `Source` protocol in `data/sources/base.py`. Other modules get one with `sbt2.data.sources.source(name, config)` and never import an adapter.
 
 | Member | What it gives |
 |---|---|

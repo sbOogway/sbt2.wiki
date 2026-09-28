@@ -7,7 +7,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Decision | Why |
 |---|---|
 | One module per thing owned (data, spec, strategy, run, results), plus three that own nothing: optimise, api and cli | The earlier 13-module layout split by step, which needed a `core` module and a separate `metrics` module just to break dependency cycles, and scattered "what is a run" across spec, runner and engine. A module is a package of small files; no class does more than one step, which is what prevents v1's god object. |
-| No shared-types module; each type lives with its owner | `RunSpec` in spec, `RunOutput` and the output sink in results, the strategy base in strategy, plug-in interfaces in `sources/base.py` and `assets/base.py`. With fewer modules the graph stays one-way without a leaf module for types. |
+| No shared-types module; each type lives with its owner | `RunSpec` in spec, `RunOutput` and the output sink in results, the strategy base in strategy, plug-in interfaces in `data/sources/base.py` and `assets/base.py`. With fewer modules the graph stays one-way without a leaf module for types. |
 
 ## Data
 

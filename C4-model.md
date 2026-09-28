@@ -90,13 +90,13 @@ C4Component
   Container_Boundary(parent, "sbt2 parent process") {
     Component(cli, "cli", "Python", "Thin commands. No logic")
     Boundary(mplug, "plug-ins") {
-      Component(sources, "sources/*", "source adapters", "URLs, raw paths, parsers, known gaps")
       Component(assets, "assets/*", "asset profiles", "Keyed by nautilus AssetClass + InstrumentClass: calendar, carry, valuation price")
     }
     Boundary(mdata, "data", "module") {
+      Component(sources, "sources/*", "source adapters", "URLs, raw paths, parsers, known gaps")
       Component(download, "download", "Python", "Network to raw files. Atomic, idempotent, retries")
       Component(ingest, "ingest", "Python", "Raw to catalog via nautilus's public writers. Streaming, day-atomic, day-named files")
-      Component(catalogread, "catalog", "Python", "Coverage and fingerprints from the catalog, notebook loaders")
+      Component(catalogread, "catalog", "Python", "Reader: coverage, fingerprints, notebook loaders. Writer: used only by ingest")
     }
   }
 

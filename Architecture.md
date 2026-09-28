@@ -8,7 +8,7 @@ Diagrams of everything on this page: [[C4 model]]. The user's view of the packag
 
 | Module | Owns | Inside |
 |---|---|---|
-| [[Data]] | raw files, the catalog | `download` (network → raw), `ingest` (raw → catalog, the only catalog writer), `catalog` (coverage and fingerprints from nautilus's catalog, notebook loaders) |
+| [[Data]] | raw files, the catalog | `sources` (the source adapters), `download` (network → raw), `ingest` (raw → catalog, the only catalog writer), `catalog` (the reader: coverage and fingerprints from nautilus's catalog, notebook loaders; the writer ingest uses) |
 | [[Spec]] | what to run and on which dates | parse and expand spec files, **resolve and hash**, splits, venue profiles |
 | [[Strategy]] | the strategy base | the thin base over nautilus's `Strategy` (metadata, search space, bar subscriptions, warm-up gate), strategy loading and parameter resolution, sizing helpers and risk guards |
 | [[Run]] | executing backtests | pre-flight (fetching missing data, checks, the test lock), `execute` (one backtest in-process: the engine), `batch` (fresh processes, memory caps) |
@@ -22,11 +22,11 @@ The engine is **a function, not a module**: `run.execute(resolved_spec, sink)` r
 ## Plug-ins
 
 The core never names a specific exchange or asset class. Plug-in points carry everything specific:
-- **[[Data sources]]** (`sources/*`): how to fetch and parse one source's raw data, and its known data gaps.
+- **[[Data sources]]** (`data/sources/*`): how to fetch and parse one source's raw data, and its known data gaps.
 - **Venue profiles**: the simulated exchange's settings, and the source that serves its instruments (see [[Spec]]).
 - **[[Asset classes]]** (`assets/*`): one profile per nautilus `AssetClass` + `InstrumentClass` pair: instrument type, calendar, annualization, carry (nautilus-native, or a custom module for a gap), margin defaults, valuation price, buy-and-hold convention.
 
-Each plug-in point defines its interface in its own package (`sources/base.py`, `assets/base.py`). Plug-ins depend only on nautilus. Sources and venue profiles are discovered through **entry points** (`sbt2.sources`, `sbt2.venues`), so other packages can add them; sbt2 registers its own the same way. Modules that need one look it up from the resolved run spec (a source by name, an asset profile by its nautilus classes), never by importing a specific plug-in.
+Each plug-in point defines its interface in its own package (`data/sources/base.py`, `assets/base.py`). Plug-ins depend only on nautilus. Sources and venue profiles are discovered through **entry points** (`sbt2.sources`, `sbt2.venues`), so other packages can add them; sbt2 registers its own the same way. Modules that need one look it up from the resolved run spec (a source by name, an asset profile by its nautilus classes), never by importing a specific plug-in.
 
 ## Data flow
 
@@ -55,10 +55,10 @@ Each plug-in point defines its interface in its own package (`sources/base.py`, 
 Dependencies point one way only:
 
 ```
-sources/*, assets/*, strategy ─► nautilus only
+data/sources/*, assets/*, strategy ─► nautilus only
 user strategies ─► strategy (the strategy base), nautilus
 spec     ─► strategy (metadata only), assets
-data     ─► sources, assets
+data     ─► assets
 results  ─► spec, data, assets             (resolved spec type, benchmark prices, annualization)
 run      ─► spec, data, strategy, results, assets
 optimise ─► run, results, spec
