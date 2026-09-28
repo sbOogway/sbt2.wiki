@@ -32,7 +32,7 @@ Rules:
 
 - Built on **mark-to-market equity** from nautilus's portfolio snapshots, forward-filled onto the run's equity grid, never realized PnL alone.
 - Computed over the **segment's dates only**. Warm-up is excluded.
-- **Annualization comes from the asset class's calendar.**
+- **Annualization comes from the asset class's calendar**, passed explicitly as `period` to every nautilus statistic and the tearsheet: nautilus defaults to 252 days (`TRADING_DAYS_PER_YEAR = 252` in its tearsheet).
 - Nautilus's `PortfolioAnalyzer` and its statistic classes are the formulas wherever nautilus has one, fed with our mark-to-market returns (`add_return`) instead of its defaults (252-day annualization, realized-PnL returns). sbt2 writes a formula only where nautilus has none: the cost waterfall, exposure and per-instrument splits.
 
 | Group | Metrics |
@@ -58,5 +58,7 @@ Optional and **chosen per strategy**: the strategy declares a default in its met
 - **Equal-weight basket** of the universe
 - **External series** supplied as a file
 - **None / cash**
+
+sbt2 only builds the benchmark's **return series**. Benchmark-relative statistics come from nautilus (`PortfolioAnalyzer.get_performance_stats_returns_vs_benchmark`: alpha, beta, information ratio, tracking error, capture ratios), and the tearsheet overlays the series through `benchmark_returns`.
 
 Benchmarks are computed from our own data (via [[Data]]), on the same segment and the same sampling grid. Prices come from the asset class's **valuation price** series in the catalog (mark price for perps), since bars aren't stored.

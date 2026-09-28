@@ -22,7 +22,7 @@ Terms used across this wiki, grouped by topic.
 |---|---|
 | **Run spec** | One backtest as written: strategy, parameters, instruments, split and segment, venue profile, capital, seed. See [[Spec]]. |
 | **Spec file** | A TOML file of run specs. Lists inside it expand into one run spec per combination (a **batch**). |
-| **Resolved run spec** | A run spec with every name replaced by its contents: instrument ids, asset class, split dates, venue profile values, parameter defaults, warm-up. It is a nautilus `BacktestRunConfig` plus split, segment and strategy path. |
+| **Resolved run spec** | A run spec with every name replaced by its contents: instrument ids, asset profile, split dates, venue profile values, parameter defaults, warm-up. It is a nautilus `BacktestRunConfig` plus split, segment and strategy path. |
 | **Spec hash** | Hash of the resolved run spec. Same hash = same backtest request. |
 | **Result identity** | `(spec hash, git SHA, data fingerprint)`. Two runs are the same result only if all three match. |
 | **Output sink** | The interface `run.execute` hands its output to once, at the end of the run: equity, carry and nautilus's reports. The results store hands one out per run, writing straight into the run's folder. See [[Results]]. |
@@ -56,17 +56,12 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
-| **Intent** | What a strategy wants, not how to get it: `TargetPosition`, `TargetQuotes` or `Flatten`. See [[Strategy]]. |
-| **TargetPosition** | "Hold this size", with an execution style (market, or limit at a price) and optional stop-loss / take-profit. |
-| **TargetQuotes** | "Keep these bids and asks in the book", used for market making. |
-| **Flatten** | "Close everything." |
+| **Strategy base** | `sbt2.strategy.Strategy`: a thin subclass of nautilus's `Strategy` that every strategy extends. It adds parameters, warm-up and inputs readable without running, bar subscriptions and the warm-up gate. See [[Strategy]]. |
+| **Warm-up gate** | The base drops orders submitted before the segment start, so a strategy's logic and indicators warm up without trading. |
 | **Engine** | `run.execute`: runs one backtest in the current process. A function in [[Run]], not a module. |
-| **Adapter** | The one nautilus `Strategy` subclass. It builds state, runs the plain-Python pipeline and turns order actions into orders. No trading logic. |
-| **Reconciler** | A pure function from targets, real position and working orders to order actions: modify orders whose price or size changed, cancel what no longer fits, place what's missing. |
-| **Risk guard** | A reusable, per-run drawdown limit or exposure cap over a strategy's targets. Order limits and the kill switch are nautilus's `RiskEngine` and trading state. |
+| **Risk guard** | A reusable, per-run drawdown limit or exposure cap that switches nautilus's trading state when it trips. Order limits and the kill switch are nautilus's `RiskEngine` and trading state. |
 | **Trading state** | Nautilus's risk-engine switch: `ACTIVE`, `REDUCING` (only orders that shrink positions) or `HALTED` (no orders). |
 | **Bracket** | A nautilus order list: an entry plus linked stop-loss and take-profit orders; when one exit fills, the other is cancelled. |
-| **Decoupling level A** | Strategies may import nautilus data types and indicators, but never the engine, clock or order API. |
 | **Market making** | Earning the spread by keeping buy and sell quotes in the book. |
 | **Market-neutral** | A strategy whose returns don't depend on the market's overall direction, e.g. long one asset and short another. |
 | **Cross-sectional** | A strategy that compares many instruments at once, e.g. buy the strongest, sell the weakest. |
@@ -97,7 +92,7 @@ Terms used across this wiki, grouped by topic.
 |---|---|
 | **Mark-to-market equity** | Balance plus unrealized PnL of open positions, valued at the asset class's valuation price (mark price for perps). |
 | **Equity snapshots** | Nautilus's own mark-to-market equity records: daily, plus every equity interval (1h by default) while a position is open. sbt2 reads them after the run. |
-| **Annualization** | Scaling returns and volatility to a yearly figure. The number of periods per year comes from the asset class's calendar (365 days for 24/7 markets). |
+| **Annualization** | Scaling returns and volatility to a yearly figure. The number of periods per year comes from the asset class's calendar (365 days for 24/7 markets) and is passed as `period` to nautilus's statistics, which default to 252. |
 | **Sharpe / Sortino / Calmar** | Return per unit of volatility; per unit of downside volatility only; per unit of max drawdown. |
 | **Max drawdown** | The largest fall from a peak in equity before a new peak. |
 | **Profit factor / expectancy** | Gross profit ÷ gross loss; average PnL per trade. |
@@ -113,6 +108,6 @@ Terms used across this wiki, grouped by topic.
 | **`BacktestNode`** | nautilus's high-level, config-driven backtest runner, which streams data from the catalog. |
 | **Actor** | A nautilus component that receives events but doesn't trade. |
 | **`SimulationModule`** | nautilus's hook for adding custom behaviour to a simulated venue. |
-| **Asset class** | A plug-in defining instrument type, calendar, annualization, carry, margin defaults, valuation price and buy-and-hold convention. See [[Asset classes]]. |
+| **Asset class / asset profile** | A plug-in (`AssetProfile`) for one nautilus `AssetClass` + `InstrumentClass` pair, e.g. `CRYPTOCURRENCY` / `SWAP`: instrument type, calendar, annualization, carry, margin defaults, valuation price and buy-and-hold convention. See [[Asset classes]]. |
 | **Pre-flight** | [[Run]]'s checks before a run starts: data coverage and instrument types. No memory estimate; the per-run cap is the guard. |
 | **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. The per-run memory cap; a run over it is killed and the batch crashes with the error. |

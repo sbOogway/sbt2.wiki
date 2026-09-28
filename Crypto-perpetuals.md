@@ -6,6 +6,7 @@ The first [[asset class|Asset classes]]. First data source: [[Source Bybit]] (li
 
 | Concern | Choice |
 |---|---|
+| Key | nautilus `AssetClass.CRYPTOCURRENCY` + `InstrumentClass.SWAP` |
 | Instrument | `CryptoPerpetual`, from the exchange's real spec |
 | Calendar | 24/7, no sessions |
 | Annualization | 365 days |

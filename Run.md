@@ -15,14 +15,14 @@ Tests call `execute` directly with a temp-folder sink; the CLI calls `batch`.
 ## preflight
 
 1. **Coverage check** via [[Data]], answered by nautilus's catalog from its file names: every instrument must have every declared data type on every trading day of the asset class's calendar in `[start − warm-up, end)`. Days on the source's **known-gaps list** (see [[Data sources]]) are allowed and recorded in provenance. Any other missing day fails the run *before* it starts, with a clear message.
-2. **Instrument check:** every instrument's type must match the run's asset class.
+2. **Instrument check:** every instrument must be covered by the run's asset profile, i.e. its own nautilus `asset_class` and `instrument_class` match the profile's (`AssetProfile.covers`).
 3. **Snapshot check:** the segment length divided by the equity interval must fit nautilus's snapshot buffer (see *Equity* below).
 
 There is no memory estimate. The per-run cap in `batch` is the only memory guard; see *Memory safety* below.
 
 ## execute
 
-1. **Build the `BacktestRunConfig`** from the resolved spec (see [[Spec]]): the venue, data configs for the strategy's **declared inputs only** over `[segment start − warm-up, segment end)`, the adapter hosting the strategy pipeline (see [[Strategy]]), the risk engine config and the portfolio config (valuation price and equity interval). `execute` adds only the machine settings: catalog path, `chunk_size`, and `dispose_on_completion=False` so the results can be read after the run. With nautilus's default (`True`) the run still succeeds, but the engine cache comes back empty: no account, positions or funding adjustments (pinned in [[Quality]]).
+1. **Build the `BacktestRunConfig`** from the resolved spec (see [[Spec]]): the venue, data configs for the strategy's **declared inputs only** over `[segment start − warm-up, segment end)`, the strategy's `ImportableStrategyConfig` (see [[Strategy]]), the risk engine config and the portfolio config (valuation price and equity interval). `execute` adds only the machine settings: catalog path, `chunk_size`, and `dispose_on_completion=False` so the results can be read after the run. With nautilus's default (`True`) the run still succeeds, but the engine cache comes back empty: no account, positions or funding adjustments (pinned in [[Quality]]).
 2. **Run** it with nautilus's high-level `BacktestNode`, streaming data from the catalog in chunks.
 3. **Hand the output to the sink, once, at the end.** Everything comes from nautilus: the equity series from the portfolio's snapshots, the carry ledger from the positions' funding adjustments, and nautilus's own reports (`generate_fills_report`, `generate_positions_report`, `generate_account_report`, and optionally `generate_orders_report`). Then finalize. No metrics are computed here. The sink interface lives in [[Results]]; `execute` never knows where it writes.
 

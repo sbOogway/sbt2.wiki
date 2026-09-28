@@ -44,13 +44,13 @@ stop_pct = 0.02
 ## Resolve and hash
 
 Resolving replaces every name with its contents, using nautilus's own argument names:
-- venue profile → a `BacktestVenueConfig`, plus the **asset class** it names;
+- venue profile → a `BacktestVenueConfig`, plus the **asset profile** for the nautilus `asset_class` and `instrument_class` it names;
 - symbol + venue → nautilus `InstrumentId` (e.g. `BTCUSDT` on `BYBIT` → `BTCUSDT-LINEAR.BYBIT`);
 - split name → dates, which become the `BacktestRunConfig` `start` / `end`;
 - warm-up → from the strategy's `warmup(params)`; the data configs' `start_time` is the segment start minus warm-up;
-- declared inputs → one `BacktestDataConfig` per data type (bars → trades, plus the `INTERNAL` bar type the adapter subscribes to);
+- declared inputs → one `BacktestDataConfig` per data type (bars → trades; the strategy base subscribes to the `INTERNAL` bar type built from each declared `BarSpecification`);
 - equity interval → `PortfolioConfig.snapshot_interval_ms`, with `use_mark_prices` from the asset class;
-- parameters → defaults filled in and validated against the strategy, then placed in the adapter's `ImportableStrategyConfig`;
+- parameters → defaults filled in and validated against the strategy, then placed in the strategy's `ImportableStrategyConfig`;
 - risk guards → a `RiskEngineConfig` (see [[Strategy]]).
 
 Spec imports the strategy here **for metadata only** (parameter schema, defaults, warm-up). The **resolved** run spec is hashed, so the same hash always means the same backtest, even if someone edits a split or a venue profile.
@@ -61,7 +61,7 @@ Unknown or mistyped strategy parameters fail **before** anything runs, with a me
 
 ## Venue profiles
 
-A named venue profile in versioned config is **`BacktestVenueConfig`'s own keyword arguments written in TOML**, plus one sbt2 key: `asset_class`. Spec turns enum names into nautilus enums and calls the constructor, which validates the values and rejects unknown fields, so sbt2 has no venue schema or validation of its own. It selects nautilus built-ins:
+A named venue profile in versioned config is **`BacktestVenueConfig`'s own keyword arguments written in TOML**, plus two sbt2 keys naming the asset profile with nautilus's own enums: `asset_class` (e.g. `CRYPTOCURRENCY`) and `instrument_class` (e.g. `SWAP`). Spec turns enum names into nautilus enums and calls the constructor, which validates the values and rejects unknown fields, so sbt2 has no venue schema or validation of its own. It selects nautilus built-ins:
 
 | Concern | Nautilus built-in |
 |---|---|

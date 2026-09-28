@@ -10,7 +10,7 @@ Diagrams of everything on this page: [[C4 model]].
 |---|---|---|
 | [[Data]] | raw files, the catalog | `download` (network → raw), `ingest` (raw → catalog, the only catalog writer), `catalog` (coverage and fingerprints from nautilus's catalog, notebook loaders) |
 | [[Spec]] | what to run and on which dates | parse and expand spec files, **resolve and hash**, splits, venue profiles |
-| [[Strategy]] | trading logic | plain-Python strategy, sizing, risk guards, reconciler, the one thin nautilus adapter |
+| [[Strategy]] | the strategy base | the thin base over nautilus's `Strategy` (metadata, bar subscriptions, warm-up gate), strategy loading and parameter resolution, sizing helpers and risk guards |
 | [[Run]] | executing backtests | pre-flight checks, `execute` (one backtest in-process: the engine), `batch` (fresh processes, memory caps) |
 | [[Results]] | stored runs | `RunOutput` and the output sink, the `ResultStore` interface and backend, metrics, reports and benchmarks |
 | [[CLI]] | nothing | thin commands over the above |
@@ -21,9 +21,9 @@ The engine is **a function, not a module**: `run.execute(resolved_spec, sink)` r
 
 The core never names a specific exchange or asset class. Two plug-in points carry everything specific:
 - **[[Data sources]]** (`sources/*`): how to fetch and parse one source's raw data, and its known data gaps.
-- **[[Asset classes]]** (`assets/*`): instrument type, calendar, annualization, carry (nautilus-native, or a custom module for a gap), margin defaults, valuation price, buy-and-hold convention.
+- **[[Asset classes]]** (`assets/*`): one profile per nautilus `AssetClass` + `InstrumentClass` pair: instrument type, calendar, annualization, carry (nautilus-native, or a custom module for a gap), margin defaults, valuation price, buy-and-hold convention.
 
-Each plug-in point defines its interface in its own package (`sources/base.py`, `assets/base.py`). Plug-ins depend only on nautilus. Modules that need one get it by name from the resolved run spec, never by importing a specific plug-in.
+Each plug-in point defines its interface in its own package (`sources/base.py`, `assets/base.py`). Plug-ins depend only on nautilus. Modules that need one look it up from the resolved run spec (a source by name, an asset profile by its nautilus classes), never by importing a specific plug-in.
 
 ## Data flow
 
@@ -36,7 +36,7 @@ Each plug-in point defines its interface in its own package (`sources/base.py`, 
                   run: pre-flight (coverage, types)  ◄──── data: catalog reads
                           │  one fresh process per run
                           ▼
-                  run: execute ◄── strategy (plain Python + adapter)
+                  run: execute ◄── strategy (nautilus Strategy on the sbt2 base)
                           │   ◄── venue profile (nautilus settles carry)
                           ▼
              results: output sink ──► runs/{run_id}/ ──► summary written last
@@ -51,7 +51,7 @@ Dependencies point one way only:
 
 ```
 sources/*, assets/*, strategy ─► nautilus only
-strategies/*  ─► strategy (the strategy API), nautilus data types
+strategies/*  ─► strategy (the strategy base), nautilus
 spec    ─► strategy (metadata only), assets
 data    ─► sources, assets
 results ─► spec, data, assets             (resolved spec type, benchmark prices, annualization)
@@ -59,12 +59,12 @@ run     ─► spec, data, strategy, results, assets
 cli     ─► everything
 ```
 
-- Each type lives with the module that owns it: `RunSpec` in [[Spec]], `RunOutput` and the output sink in [[Results]], intents in [[Strategy]]. There is no shared-types module.
+- Each type lives with the module that owns it: `RunSpec` in [[Spec]], `RunOutput` and the output sink in [[Results]], the strategy base in [[Strategy]]. There is no shared-types module.
 - `spec` imports strategies **only for metadata**: parameter schema, defaults, warm-up. Strategies run only inside `run.execute`, in a child process.
 - `download` and `ingest` never import each other. They share only each source adapter's conventions: URLs, raw paths and the instrument-id format.
 - `ingest` is the only writer to the catalog. Everyone else reads through `data`.
 - `run.execute` knows nothing about processes, the CLI or where the sink writes.
-- Strategy code never imports the engine or the order API.
+- Strategies use nautilus directly, but never reach the engine or the node; they see only what a nautilus `Strategy` sees.
 - Concrete strategies live in this repo, in `strategies/`, next to the framework package. The framework reaches them only through the import path in a run spec, never by importing one directly.
 
 ## Default on-disk layout
@@ -85,9 +85,8 @@ Config that defines backtests (splits, venue profiles, per-source known gaps) is
 Full list of terms: [[Glossary]].
 
 - **Run spec**: one backtest as written: strategy, parameters, instruments, split and segment, venue profile, capital, seed, equity interval. A spec *file* may contain lists and expands into many run specs.
-- **Resolved run spec**: the run spec with every name replaced by its contents: instrument ids, asset class, split dates, venue profile values, parameters with defaults filled in, warm-up. **This is what gets hashed**, so the same hash always means the same backtest *request*.
+- **Resolved run spec**: the run spec with every name replaced by its contents: instrument ids, asset profile, split dates, venue profile values, parameters with defaults filled in, warm-up. **This is what gets hashed**, so the same hash always means the same backtest *request*.
 - **Result identity**: `(spec hash, git SHA, data fingerprint)`. Two runs are the same result only if all three match.
 - **RunOutput**: the raw facts a run produced: equity series, fills, positions, carry ledger and status, plus provenance.
 - **run_id**: a UUIDv7, unique per execution. Rerunning the same spec gives the same spec hash and a new run_id.
 - **Segment**: train, validation or test. See [[Spec]].
-- **Intent**: what a strategy wants (a target position, target quotes, or flatten), as opposed to an order. See [[Strategy]].

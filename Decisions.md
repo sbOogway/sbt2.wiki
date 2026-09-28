@@ -7,7 +7,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Decision | Why |
 |---|---|
 | Six modules, one per thing owned: data, spec, strategy, run, results, cli | The earlier 13-module layout split by step, which needed a `core` module and a separate `metrics` module just to break dependency cycles, and scattered "what is a run" across spec, runner and engine. A module is a package of small files; no class does more than one step, which is what prevents v1's god object. |
-| No shared-types module; each type lives with its owner | `RunSpec` in spec, `RunOutput` and the output sink in results, intents in strategy, plug-in interfaces in `sources/base.py` and `assets/base.py`. With fewer modules the graph stays one-way without a leaf module for types. |
+| No shared-types module; each type lives with its owner | `RunSpec` in spec, `RunOutput` and the output sink in results, the strategy base in strategy, plug-in interfaces in `sources/base.py` and `assets/base.py`. With fewer modules the graph stays one-way without a leaf module for types. |
 
 ## Data
 
@@ -40,14 +40,9 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Splits: explicit UTC dates, half-open, embargo as a checked minimum gap | No off-by-one at boundaries; the embargo can't be silently broken. |
 | Splits are global | Comparable across universes. Editing a split changes the resolved-spec hash, so old results stay distinguishable. |
 | Warm-up declared by the strategy from its params | Warm-up follows the parameters; it can't be forgotten in the spec. |
-| `TargetPosition` carries execution style and stop-loss / take-profit | Real resting orders; v1 emulated stops at the bar close. |
-| Reconciler modifies orders when only price or size changed, otherwise cancels and places | One explicit rule for in-flight orders; `modify_order` keeps queue logic and order ids in nautilus. |
-| Stop-loss / take-profit are nautilus brackets | Nautilus links entry and exits (OTO/OCO) and cancels the other exit; no order linking in sbt2. |
+| Stop-loss / take-profit are nautilus brackets | Real resting orders, where v1 emulated stops at the bar close. Nautilus links entry and exits (OTO/OCO) and cancels the other exit; no order linking in sbt2. |
 | Risk: nautilus `RiskEngine` and trading state, plus drawdown and exposure guards | Order limits and the kill switch already exist in nautilus. Only what it lacks is custom, and it acts through the trading state. |
-| Strategy parts: inputs, clock, signal, sizing, risk | Confirmed structure. |
 | Declared inputs drive fills | Bar strategies never load L2; L2 strategies fill against the book. |
-| Plain-Python strategies, decoupling level A | Testable without the engine, and live-ready. Nautilus data types stay usable, because converting every L2 event would be too slow. |
-| Intents (target position / quotes), not orders | Removes shadow position state; market making fits without an escape hatch. |
 | Strategies referenced by import path | No registry to maintain or silently collide. |
 | Venue = nautilus built-ins only | v2's simulated venue covers fees, fills, latency, margin, liquidation **and perp funding** (settled at mark price). A custom carry module is written only for an asset class whose carry nautilus lacks. |
 | Asset classes and data sources are plug-ins | The core stays general; the first use case (crypto perps) lives on its own pages. |
@@ -56,28 +51,30 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | run_id is a UUIDv7, plus spec hash, git SHA (with a dirty flag) and data fingerprint | Unique, time-sortable ids; framework and strategies share one repo, so one SHA covers all the code. |
 | Seed in the run spec with a fixed default | Random fill models stay reproducible. |
 | One strategy per run | Keeps things simple. Multi-strategy accounts are deferred. |
-| Venue profile names the venue and asset class; resolve maps symbols to `InstrumentId` | One place decides the asset class; mismatched instruments fail at resolve. |
+| Venue profile names the venue and its nautilus asset and instrument class; resolve maps symbols to `InstrumentId` | One place decides the asset profile; mismatched instruments fail the pre-flight instrument check. |
 | Resolving lives in spec; spec imports strategies for metadata only | Parse, expand, resolve and hash were split between spec and runner. Parameter validation and warm-up need the metadata; strategy code only runs in the child process. |
 | `run.execute` writes through an output sink interface, straight into the run's folder; no staging | Streaming output without the engine knowing about storage. Staging and commit were more work than they're worth. |
 | Fresh process per run, never a reused worker | The cgroup memory cap applies per process, and no nautilus global state leaks between runs. |
-| Strategy pipeline: strategy → sizing → risk guards → reconciler → adapter | Only the thin adapter touches nautilus; all trading logic is pure and unit-testable. Avoids v1's god object. |
 | No memory estimate in pre-flight; the per-run cgroup cap is the only memory guard | The row-count estimate was a guess on top of the real guarantee. A run over the cap crashes the program like any other failure. Concurrency = budget ÷ per-run cap; chunk size is fixed per data type. |
 | Result identity = spec hash + git SHA + data fingerprint | The spec hash says what was asked; the rest says what actually ran. |
 | Equity valued at the asset class's valuation price | Mark-to-market needs one defined price; for perps that's the mark price. |
 | Valuation done by nautilus's portfolio (`use_mark_prices`) | No valuation code in sbt2. |
 | Resolved run spec maps 1:1 onto nautilus's `BacktestRunConfig` | No second config model to translate; `run.execute` builds the config straight from it. Hashed as canonical JSON of the resolved spec minus machine-only fields, because v2 configs have no JSON form and their `id` is random. |
-| Venue profiles are `BacktestVenueConfig`'s own arguments in TOML, plus `asset_class` | Nautilus's constructor validates them and rejects unknown fields; no venue schema in sbt2. |
+| Venue profiles are `BacktestVenueConfig`'s own arguments in TOML, plus nautilus's `asset_class` and `instrument_class` | Nautilus's constructor validates them and rejects unknown fields; no venue schema in sbt2. |
 | Fills, positions and account come from nautilus's reports | Nautilus already builds these tables; the sink stores them as they are. |
 | Equity comes from nautilus's portfolio snapshots; the equity sampler is dropped | v2 records mark-to-market snapshots natively (`PortfolioConfig.equity_curve` daily, plus `snapshot_interval_ms` while a position is open). |
 | Carry ledger comes from nautilus's position adjustments | v2 records each funding payment as a `PositionAdjusted` (type `Funding`) on the position, so sbt2 reads the ledger instead of writing one. |
 | All run output is taken from nautilus at the end of the run | Nothing streams during the run any more; the sink receives equity, carry and reports once, then finalizes. |
+| Strategies are nautilus `Strategy` subclasses on a thin sbt2 base, and submit their own orders | sbt2 only targets nautilus. The earlier plain-Python pipeline (`decide(state)` → intents → sizing → risk → reconciler → adapter) mirrored what nautilus already provides, and every nautilus feature (brackets, timers, modify) would have needed a new intent type and adapter code. The base adds only metadata, bar subscriptions and the warm-up gate; logic stays out of the god object by keeping signal and sizing maths in small pure functions. Replaces plain-Python strategies, decoupling level A, intents, the reconciler and the adapter. |
+| Declared inputs are nautilus `BarSpecification`s | No sbt2 wrapper type; the base builds the `INTERNAL` `BarType` for each instrument. |
+| Asset profiles are keyed by nautilus's `AssetClass` + `InstrumentClass` | Every nautilus instrument already carries both (a `CryptoPerpetual` is `CRYPTOCURRENCY` / `SWAP`), so there are no made-up names, and the sbt2 record (`AssetProfile`) doesn't shadow nautilus's `AssetClass` enum. |
 
 ## Analysis
 
 | Decision | Why |
 |---|---|
 | Mark-to-market equity at 1h by default, configurable, from nautilus's portfolio snapshots | Realized-PnL-only metrics hide drawdowns; L2 strategies need a finer grid. |
-| Annualization from the asset class's calendar | v1 hard-coded 252 days for a 24/7 market. |
+| Annualization from the asset class's calendar, passed as `period` to every nautilus statistic | v1 hard-coded 252 days for a 24/7 market. Nautilus's statistics default to 252 and its tearsheet has a `TRADING_DAYS_PER_YEAR = 252` constant, so the value must be set explicitly everywhere. |
 | Tearsheets from nautilus's `create_tearsheet_from_stats`, on demand | QuantStats-like panels (equity, drawdown, monthly heatmap, distribution, rolling Sharpe, stats) with a benchmark overlay, built from stored results. sbt2 adds only its own panels through `register_chart`. Replaces the QuantStats dependency. On demand avoids piles of HTML from batches. |
 | Metrics use nautilus's `PortfolioAnalyzer` statistics where they exist | Fewer formulas to write and test; fed mark-to-market returns and the asset class's annualization. |
 | Store, metrics and reports are one `results` module | Metrics were a separate module only so the runner could avoid depending on analysis. Inside one module the problem disappears; metrics stay pure functions. |
@@ -89,6 +86,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | A failed run crashes the program; no retries or cleanup | Simple, and failures are never hidden. The failed run has no summary, so it isn't listed; any run can be deleted. |
 | Asset classes run separately, one settlement currency per account | Avoids FX conversion and mixed trading calendars. |
 | Benchmarks priced from the valuation price series in the catalog (mark price for perps) | There are no stored bars any more, and the valuation price is already downloaded for every instrument. |
+| Benchmark-relative statistics from nautilus | `PortfolioAnalyzer.get_performance_stats_returns_vs_benchmark` (alpha, beta, information ratio, tracking error, capture ratios) and the tearsheet's `benchmark_returns` overlay take a benchmark return series; sbt2 only builds that series. |
 
 ## Project
 

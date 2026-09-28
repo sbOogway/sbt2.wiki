@@ -86,7 +86,7 @@ C4Component
     Component(cli, "cli", "Python", "Thin commands. No logic")
     Boundary(mplug, "plug-ins") {
       Component(sources, "sources/*", "source adapters", "URLs, raw paths, parsers, known gaps")
-      Component(assets, "assets/*", "asset classes", "Instrument type, calendar, carry, valuation price")
+      Component(assets, "assets/*", "asset profiles", "Keyed by nautilus AssetClass + InstrumentClass: calendar, carry, valuation price")
     }
     Boundary(mdata, "data", "module") {
       Component(download, "download", "Python", "Network to raw files. Atomic, idempotent, retries")
@@ -169,7 +169,7 @@ C4Component
 
 ## 3c. Components: backtest process
 
-One backtest in one process. Only the adapter and the risk guards (through the trading state) touch nautilus; the strategy pipeline is plain Python. Funding, equity snapshots and bars are nautilus's own. See [[Strategy]] and [[Run]].
+One backtest in one process. The strategy is a nautilus `Strategy` on the thin sbt2 base; it submits its own orders, and the risk guards act through nautilus's trading state. Funding, equity snapshots and bars are nautilus's own. See [[Strategy]] and [[Run]].
 
 ```mermaid
 C4Component
@@ -179,17 +179,12 @@ C4Component
     Component(execute, "run.execute", "function", "Runs the resolved BacktestRunConfig on a BacktestNode")
     Component(node, "BacktestNode", "nautilus", "Streams declared inputs in chunks, from segment start minus warm-up to end")
     Component(sink, "Output sink", "interface from results", "Called once at the end: equity, carry, reports; finalize writes the summary")
-    Component(adapter, "Adapter", "the only nautilus Strategy", "Subscriptions, clock, warm-up gate, builds State, order actions to orders")
     Component(venue, "Simulated venue", "nautilus built-ins", "Fee, fill, latency and margin models, liquidation, brackets, funding settlement at mark price")
     Component(riskengine, "RiskEngine", "nautilus", "Order limits, trading state (kill switch)")
     Component(portfolio, "Portfolio", "nautilus", "Mark-to-market valuation, equity snapshots")
 
-    Boundary(pipeline, "Strategy pipeline", "plain Python, no nautilus engine") {
-      Component(strategy, "Strategy", "plain Python, from strategies/", "decide(state) to intents, optional on_fill")
-      Component(sizing, "Sizing", "pure", "Intents to sized targets")
-      Component(reconciler, "Reconciler", "pure", "Targets, real position, working orders to order actions")
-      Component(risk, "Risk guards", "pure", "Drawdown and exposure caps; trip the trading state")
-    }
+    Component(strategy, "Strategy", "nautilus Strategy on the sbt2 base, from strategies/", "Bar handlers, sizing, orders and brackets; warm-up gate drops orders before the segment")
+    Component(risk, "Risk guards", "sbt2", "Drawdown and exposure caps; trip the trading state")
   }
 
   ContainerDb(catalog, "Catalog", "ParquetDataCatalog")
@@ -197,13 +192,9 @@ C4Component
 
   Rel(execute, node, "Configures, runs")
   Rel(node, catalog, "Streams")
-  Rel(node, adapter, "Data, fills, rejects")
-  Rel(adapter, strategy, "State")
-  Rel(strategy, sizing, "Intents")
-  Rel(sizing, risk, "Targets")
-  Rel(risk, reconciler, "Allowed targets")
-  Rel(reconciler, adapter, "Place, modify, cancel")
-  Rel(adapter, riskengine, "Orders, brackets")
+  Rel(node, strategy, "Bars, fills, rejects")
+  Rel(strategy, riskengine, "Orders, brackets")
+  Rel(risk, riskengine, "Trading state")
   Rel(riskengine, venue, "Allowed orders")
   Rel(venue, portfolio, "Fills, funding adjustments, account state")
   Rel(execute, portfolio, "Equity snapshots, after the run")

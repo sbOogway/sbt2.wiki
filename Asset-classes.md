@@ -2,18 +2,21 @@
 
 The framework core never assumes a particular asset class. Anything that differs between asset classes is supplied by an **asset-class plug-in**, the same way [[Data sources]] supply raw data.
 
+A plug-in is an **asset profile** (`AssetProfile`), keyed by nautilus's own classification: an `AssetClass` + `InstrumentClass` pair. Every nautilus instrument carries both (`instrument.asset_class`, `instrument.instrument_class`); a `CryptoPerpetual` is `CRYPTOCURRENCY` / `SWAP`. `asset_profile(asset_class, instrument_class)` looks a profile up, and `profile.covers(instrument)` checks an instrument against it. There are no sbt2-made names for asset classes.
+
 | An asset class defines | Used by | Example (crypto perps) |
 |---|---|---|
-| Nautilus instrument type | [[Data]] (ingest), [[Run]] (pre-flight check) | `CryptoPerpetual` |
+| Key: nautilus `AssetClass` + `InstrumentClass` | venue profiles ([[Spec]]), [[Run]] (pre-flight check) | `CRYPTOCURRENCY` / `SWAP` |
+| Nautilus instrument type | [[Data]] (ingest) | `CryptoPerpetual` |
 | Trading calendar | [[Run]] (coverage checks, equity sampling), [[Results]] (annualization) | 24/7 |
-| Annualization basis | [[Results]] metrics | 365 days |
+| Annualization basis | [[Results]] metrics, as nautilus's `period` (default 252) | 365 days |
 | Carry | [[Run]]: nautilus-native settlement, or a custom carry module where nautilus has none | funding, native in nautilus |
 | Margin and liquidation defaults | venue profiles ([[Spec]]) | leveraged margin, liquidation on |
 | Reference prices needed | [[Data]] (download), carry, valuation, benchmarks | mark price |
 | Valuation price | [[Run]]: nautilus portfolio valuation (`PortfolioConfig.use_mark_prices`), recorded in its equity snapshots; [[Results]] benchmarks | mark price |
 | Buy-and-hold convention | [[Results]] benchmarks | perp price, no funding, entry fee only |
 
-One run uses one asset class and one settlement currency. The run's asset class is named by its **venue profile** (see [[Spec]]); pre-flight checks every instrument's type against it. Different asset classes run as **separate backtests**, never mixed in one account.
+One run uses one asset class and one settlement currency. The run's asset profile is named by its **venue profile** with nautilus enum names (see [[Spec]]); pre-flight checks every instrument's own `asset_class` and `instrument_class` against it. Different asset classes run as **separate backtests**, never mixed in one account.
 
 ## Carry
 
