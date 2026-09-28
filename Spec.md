@@ -17,12 +17,12 @@ A run spec is **the complete description of one backtest: everything needed to r
 | On which instruments? | `BTCUSDT-LINEAR.BYBIT` (a full nautilus `InstrumentId`) |
 | Over which period? | split `main_v1`, segment `train` |
 | On which simulated exchange? | venue profile `bybit_linear` |
-| Capital, seed | `capital = 10000`, `seed = 42` |
+| Capital, seed | `capital = "10000 USDT"` (nautilus money, becomes the venue's `starting_balances`), `seed = 42` |
 | Equity sampling | `equity_interval = "1h"` (default) |
 
 - It contains no results, output paths, report options or storage locations. Anything that doesn't change the backtest stays out, so it can't change the hash. The **benchmark** is therefore not in the run spec: it's strategy metadata, overridable when generating a report (see [[Results]]).
 - The equity interval *is* in the run spec, because it changes the output.
-- The **seed** has a fixed default, so random fill models stay reproducible.
+- The **seed** has a fixed default, so random fill models stay reproducible. It goes into the fill model's `random_seed`, the only place nautilus takes one; without a fill model it changes nothing, not even the hash.
 
 ## Spec files and batches
 
@@ -34,7 +34,7 @@ instruments = ["BTCUSDT-LINEAR.BYBIT", "ETHUSDT-LINEAR.BYBIT"]    # 2
 split    = "main_v1"
 segment  = "train"
 venue    = "bybit_linear"
-capital  = 10_000
+capital  = "10000 USDT"
 
 [params]
 lookback = [20, 50]                  # × 2 → 4 run specs
@@ -114,4 +114,4 @@ embargo    = "7d"                           # minimum gap, checked
 
 ## Errors
 
-Typed errors: unknown parameter (the strategy API's `UnknownParameterError`), unknown split or venue profile, instrument on another venue, embargo too short.
+Typed errors: unknown spec key (listing the valid ones), unknown parameter (the strategy API's `UnknownParameterError`), unknown split or venue profile, instrument on another venue, embargo too short.
