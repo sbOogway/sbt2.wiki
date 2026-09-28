@@ -70,3 +70,24 @@ They live in `tests/golden/` under the `golden` pytest marker and run in CI with
 - **Run:** through `sbt2 run`, as a user would.
 - **Checked:** the summary's headline metrics, the carry ledger, the fills and the equity snapshots, against `ma_cross.json`. Strings (money, prices, timestamps) must match exactly and floats to a relative 1e-9. The test also requires at least one funding payment in the carry ledger.
 - **Updating:** after an intended change, `uv run pytest -m golden --update-golden` rewrites the JSON, and the diff shows what moved. A diff that isn't explained by the change is a bug.
+
+## Real-data tests
+
+They live in `tests/realdata/` under the `realdata` pytest marker. They're excluded by default and in CI, because they need a month of real data: `uv run pytest -m realdata`.
+
+- **Data:** the repo's gitignored `data/` folder. The run's pre-flight downloads and ingests the days it lacks, so the first run fetches the month (2.6 GB raw, 2.1 GB catalog). Results go to a throwaway folder.
+- **Spec:** `btcusdt_month.toml` runs `MovingAverageCross` with its default params (1h bars, 10/30, 0.1 BTC) on Bybit BTCUSDT for January 2025, on the `bybit_linear` venue profile.
+- **Run:** through `sbt2 run`, as a user would.
+- **Checked:** the carry ledger has one payment at every funding settlement from the first fill to the end of the month (89 payments), and each one equals `−position × mark × rate`, to within 1e-8 USDT. The position is rebuilt from the fills, and the mark is the last `MarkPriceUpdate` at or before the settlement.
+
+Measured on a 20-core, 23 GB machine (January 2025 plus warm-up, 33 days, 76.1M trades):
+
+| Step | Wall time | Peak RSS |
+|---|---|---|
+| `sbt2 download` | 29 s | 0.3 GB |
+| `sbt2 ingest` | 3 min 42 s | 6.7 GB |
+| `sbt2 run` (71.7M engine iterations) | 2 min 27 s, about 490k trades/s | 1.1 GB |
+
+That is fast enough to keep building bars at run time (see [[Decisions]]).
+
+At the default `INFO` log level, nautilus logs a warning for every trade while a position is open (`Cannot calculate unrealized PnL … no quotes`). A trades-only perp run has no quotes, so that's 18.5M log lines for the month, and the run takes 2 min 50 s instead of 2 min 27 s.
