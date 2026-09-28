@@ -4,7 +4,7 @@
 
 `spec.load(path, overrides) → list[ResolvedRunSpec]`: parse → expand → resolve → validate → hash.
 
-A resolved run spec **maps one-to-one onto a nautilus `BacktestRunConfig`**: plain data whose fields are nautilus's own config arguments, plus the few fields nautilus has no place for (split, segment, strategy import path). sbt2 has no config model of its own to translate; `run.execute` passes the fields straight to nautilus's constructors.
+A resolved run spec **maps one-to-one onto a nautilus `BacktestRunConfig`**: nautilus's own constructor arguments kept as plain data, plus the few fields nautilus has no place for (split, segment, strategy import path). sbt2 has no config model of its own, and no dataclass that copies nautilus config fields; one function builds the nautilus configs from the resolved spec, and `run.execute` hands them to nautilus. The plain form exists because nautilus's config objects can't be hashed, compared or serialized (see below).
 
 ## Run spec
 
@@ -49,19 +49,33 @@ Resolving replaces every name with its contents, using nautilus's own argument n
 - split name → dates, which become the `BacktestRunConfig` `start` / `end`;
 - warm-up → from the strategy's `warmup(params)`; the data configs' `start_time` is the segment start minus warm-up;
 - declared inputs → one `BacktestDataConfig` per data type (bars → trades; the strategy base subscribes to the `INTERNAL` bar type built from each declared `BarSpecification`);
-- equity interval → `PortfolioConfig.snapshot_interval_ms`, with `use_mark_prices` from the asset class;
-- parameters → defaults filled in and validated against the strategy, then placed in the strategy's `ImportableStrategyConfig`;
+- equity interval → `PortfolioConfig.snapshot_interval_ms`, with `use_mark_prices` from the asset class (the asset profile's `portfolio_config`);
+- parameters → defaults filled in and validated against the strategy by the strategy API's `resolve_params`, then placed in the strategy's `ImportableStrategyConfig`;
 - risk guards → a `RiskEngineConfig` (see [[Strategy]]).
 
 Spec imports the strategy here **for metadata only** (parameter schema, defaults, warm-up). The **resolved** run spec is hashed, so the same hash always means the same backtest, even if someone edits a split or a venue profile.
 
-The hash is SHA-256 over the **resolved spec as canonical JSON** (sorted keys, enums by name, decimals as strings). Machine-only fields (catalog path, `chunk_size`) are never part of it. v2's config objects have no JSON form, and `BacktestRunConfig.id` is a random UUID, so nautilus can't hash it for us.
+The hash is SHA-256 over the **resolved spec as canonical JSON** (sorted keys, enums by name, decimals as strings). Machine-only fields (catalog path, `chunk_size`) are never part of it. v2's config objects have no JSON form, can't be pickled, and two identical configs don't compare equal; `BacktestRunConfig.id` is a random UUID. So nautilus can't hash it for us.
 
 Unknown or mistyped strategy parameters fail **before** anything runs, with a message listing the valid ones. Strategies are referenced by import path, so there's no registry to maintain and names can't silently collide. v1 had a duplicate registry key that made one strategy unreachable.
 
 ## Venue profiles
 
-A named venue profile in versioned config is **`BacktestVenueConfig`'s own keyword arguments written in TOML**, plus two sbt2 keys naming the asset profile with nautilus's own enums: `asset_class` (e.g. `CRYPTOCURRENCY`) and `instrument_class` (e.g. `SWAP`). Spec turns enum names into nautilus enums and calls the constructor, which validates the values and rejects unknown fields, so sbt2 has no venue schema or validation of its own. It selects nautilus built-ins:
+A named venue profile in versioned config is **`BacktestVenueConfig`'s own keyword arguments written in TOML**, plus two sbt2 keys naming the asset profile with nautilus's own enums: `asset_class` (e.g. `CRYPTOCURRENCY`) and `instrument_class` (e.g. `SWAP`). The keyword arguments go straight to the constructor: it already accepts enum names as strings (`oms_type = "NETTING"`), and it rejects bad values and unknown fields, so sbt2 has no venue schema, enum mapping or validation of its own. Only the two sbt2 keys are converted, with nautilus's `AssetClass.from_str` and `InstrumentClass.from_str`.
+
+Some arguments take Python objects, not plain values: `fee_model`, `fill_model`, `latency_model`, `margin_model` and `modules`. v2 has no importable config for them, so the TOML names each one the way `ImportableStrategyConfig` names a strategy: an import path plus keyword arguments. There is no sbt2 registry of models.
+
+```toml
+[venue.bybit_linear]
+name              = "BYBIT"
+oms_type          = "NETTING"
+account_type      = "MARGIN"
+asset_class       = "CRYPTOCURRENCY"
+instrument_class  = "SWAP"
+fee_model         = { path = "nautilus_trader.execution:MakerTakerFeeModel", config = { maker_rate = "0.0002", taker_rate = "0.00055" } }
+```
+
+It selects nautilus built-ins:
 
 | Concern | Nautilus built-in |
 |---|---|
@@ -100,4 +114,4 @@ embargo    = "7d"                           # minimum gap, checked
 
 ## Errors
 
-Typed errors: unknown parameter, unknown split or venue profile, embargo too short.
+Typed errors: unknown parameter (the strategy API's `UnknownParameterError`), unknown split or venue profile, embargo too short.
