@@ -27,6 +27,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Dated instrument-spec snapshots, pinned by ingest | Re-downloading a spec must not silently change old runs. |
 | Carry data in the catalog, streamed with the run | Stays inside the run's window like all other data; nautilus's simulated venue settles it from the stream. |
 | Per-source known-gaps list, shipped with the source | A day missing at the source shouldn't block every run over it, but gaps are accepted deliberately and recorded, never silently. |
+| `Source` is an abstract base class that owns the behaviour every source shares | Sources are the first plug-in point, so a new source writes only what is specific to it: raw paths, parsing and instrument ids. Holding known gaps, building them from the config table and picking data types by name live once in the base. Replaces a `Source` protocol with free functions for the shared behaviour. |
 
 ## Backtesting
 

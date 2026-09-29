@@ -4,18 +4,31 @@ The framework is source-agnostic, just as it is asset-class-agnostic (see [[Asse
 
 ## The adapter interface
 
-Each adapter implements the `Source` protocol in `data/sources/base.py`. Other modules get one with `sbt2.data.sources.source(name, config)` and never import an adapter.
+Each adapter subclasses `Source`, the abstract base class in `data/sources/base.py`. Other modules get one with `sbt2.data.sources.source(name, config)` and never import an adapter.
+
+A subclass implements what is specific to its source:
 
 | Member | What it gives |
 |---|---|
+| `name` | class variable: the source's table in the shipped config, e.g. `"bybit"` |
 | `data_types` | the nautilus types served as one raw file per UTC day (e.g. `TradeTick`, `FundingRateUpdate`, `MarkPriceUpdate`) |
 | `day_file(symbol, data_type, day)` | a `RawFile` for that day |
 | `instrument_snapshot(symbol, taken_on)` | a `RawFile` for today's instrument spec, named with the date it's taken on |
 | `instrument_id(symbol)` | the source's nautilus `InstrumentId` format |
 | `symbol(instrument_id)` | the inverse of `instrument_id`, so [[Run]] can fetch a spec's instruments by symbol |
-| `known_gaps` | the gaps below, as (instrument id, data type, day) |
 | `parse(path, data_type, instrument)` | a raw day file's records as nautilus types, in time order, for ingest; the instrument gives precisions and anything else the parser needs |
 | `parse_instrument(path)` | the instrument of a snapshot, with `ts_init` at the start of the day it was taken on |
+
+The base owns what every source shares:
+
+| Member | What it gives |
+|---|---|
+| `Source.from_config(table)` | the source built from its config table, with the table's known gaps below turned into `Gap` values through `instrument_id` and the source's config names for its data types |
+| `known_gaps` | the gaps below, as (instrument id, data type, day) |
+| `served(names)` | the served data types with those nautilus names, all of them when none are given; an unserved name raises `UnsupportedDataTypeError` listing what the source serves |
+| `is_known_gap(symbol, data_type, day)` | whether that day is a known gap, so download and ingest skip it |
+
+A subclass is constructible from its known gaps alone, since `from_config` builds it that way. The config names a data type by its nautilus name (`TradeTick`) unless the source overrides `_config_data_type`, as Bybit does with its channel names (`trades`).
 
 A `RawFile` is a path under the raw root plus its **origin**: either a URL that download fetches itself (a 404 means missing), or a coroutine returning the file's bytes, for data the source fetches from an API; it raises `MissingAtSourceError` when the source has nothing. Download stays source-agnostic either way: it owns scheduling, retries, `.part` files and the missing-days summary.
 
