@@ -48,6 +48,7 @@ Terms used across this wiki, grouped by topic.
 | **`ts_event` / `ts_init`** | nautilus timestamps: when the event happened at the exchange, and when it was received/published. |
 | **Streaming / chunks** | Reading the catalog piece by piece during a run instead of loading it all into memory. |
 | **Bar** | Open/high/low/close/volume over a fixed interval, built by nautilus during the run (an `INTERNAL` bar type) from trades or from 1-minute candles. |
+| **Bar source** | What a run's declared bars are built from, named by the run spec's `bars` key: a `BarSource` subclass; `TradeBars` and `CandleBars` are the built-in ones. See [[Spec]]. |
 | **Candle** | A 1-minute bar as the source serves it (an `EXTERNAL` bar type), stored in the catalog and stamped 1 ns before its close. The only bars that are stored. |
 | **Known gaps** | Per-source list of days confirmed missing at the source. The coverage check allows them and records them in the run's summary. See [[Data sources]]. |
 | **RPI trades** | Bybit's Retail Price Improvement trades, marked in its dumps. [[Deferred]]. |

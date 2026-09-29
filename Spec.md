@@ -27,6 +27,7 @@ A run spec is **the complete description of one backtest: everything needed to r
 - It contains no results, output paths, report options or storage locations. Anything that doesn't change the backtest stays out, so it can't change the hash. The **benchmark** is therefore not in the run spec: it's strategy metadata, overridable when generating a report (see [[Results]]).
 - The equity interval *is* in the run spec, because it changes the output.
 - `liquidation` is a venue argument, so it's hashed. Pre-flight refuses `liquidation = true` on a run that streams no quotes (see [[Run]]).
+- `bars` names a **bar source**: a `BarSource` subclass that gives the data types the declared bars are built from and `aggregated_from`, the external bars they aggregate from (`None` for ticks). `TradeBars` (`"trades"`) and `CandleBars` (`"candles"`) are the built-in ones, in one registry in `spec/bars`, so a new source is one class and one registry entry. An unknown name fails with `UnknownBarSourceError` listing the known ones.
 - `bars` changes the streamed data types, so it changes the hash. With `"candles"`, only time bars of whole minutes on `LAST` prices can be built; any other declared bar (sub-minute, tick, volume or value bars, `BID` / `ASK` / `MID`) fails resolving with `CandleBarError`.
 - The **seed** has a fixed default, so random fill models stay reproducible. It goes into the fill model's `random_seed`, the only place nautilus takes one; without a fill model it changes nothing, not even the hash.
 
