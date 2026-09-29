@@ -76,6 +76,10 @@ A built-in check replays a day's deltas through a nautilus `OrderBook` and compa
 
 **The catalog on disk.** A package of a reader, which everyone reads the catalog through, and a writer, which only `ingest` uses. How nautilus lays files out is its internal detail.
 
+### Stored types
+
+Everything the catalog knows about one data type lives in one **stored type**: a subclass of the abstract `StoredType` (`Trades`, `MarkPrices`, `Funding`, `Candles`), listed once in the package's registry tuple. A stored type holds its nautilus type, its directory under `data/`, the name an instrument's files go under (the candle bar type for `Candles`, the instrument id otherwise), the precisions its zero-row files carry as metadata, how a day is written (nautilus's typed writer, or its own table for `Funding`) and the frame its records load as. The writer and the reader look a data type up in the registry and hold no per-type code; a data type sbt2 doesn't store raises `UnsupportedDataTypeError`. A new data type is one new subclass and one registry entry.
+
 There is no manifest. Nautilus's catalog answers everything from its file names and stored instruments, without reading any data:
 
 | Question | Answered by | Used by |
@@ -86,4 +90,4 @@ There is no manifest. Nautilus's catalog answers everything from its file names 
 
 ### Notebook loaders
 
-`Catalog.trades`, `mark_prices`, `funding` and `candles` load an instrument's data over a window as pandas DataFrames indexed by `ts_event`; candles come as `open, high, low, close, volume`. Event-driven L2 backtests are slow, so ideas are cheaper to explore in pandas first.
+`Catalog.frame(instrument_id, data_type, window)` loads an instrument's data of one stored type over a window as a pandas DataFrame indexed by `ts_event`. Its columns come from the stored type: trades as `price, size, side, trade_id`, mark prices as `price`, funding as `rate, interval`, candles as `open, high, low, close, volume`. Event-driven L2 backtests are slow, so ideas are cheaper to explore in pandas first.
