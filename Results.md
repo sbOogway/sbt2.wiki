@@ -13,13 +13,13 @@ The **output sink** is an interface, called once at the end of the run: `write_e
 A `ResultStore` **interface**, so the backend can be swapped without touching other code. It covers:
 - **sinks** for new runs, under a run_id the caller gives (`batch` picks a uuid7) or a fresh one; a sink's `finalize` computes the headline metrics and writes the run's **summary** last;
 - a run's **folder**, known before the run starts, so a failed run's error can name it;
-- **queries** (list, load a run's equity, fills, positions, carry ledger) and **delete**.
+- **queries**: list the finished runs, optionally by strategy (its import path) and part; a run's resolved spec, finished or not; load a run's equity, fills, positions, carry ledger or summary; and **delete**, which removes a failed run's partial folder too.
 
 **Default backend:**
 - `results/runs/{run_id}/` under the root as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a one-row `summary.parquet`.
 - A run's folder and its resolved spec are written when it starts; the backtest then writes directly into it. There is no staging area.
 - The summary holds the run_id, spec hash, strategy and its lineage, parameters, universe, split (its document as canonical JSON, as hashed) and part, the part's dates, the settlement currency, the known-gap days the run skipped (`known_gaps`, one `"instrument data-type day"` string each), the contamination mark, and headline metrics. It is written **last**, so only a finished run has one.
-- The **index** is a DuckDB **view** over `runs/*/summary.parquet`, not a table. Nothing writes to it: there's no single-writer rule, no parent-side index step, and nothing to keep in sync. Deleting a run means removing its folder.
+- The **index** is a DuckDB **view** over `runs/*/summary.parquet`, not a table, queried in memory and returned as a DataFrame; DuckDB stays out of the store interface. Nothing writes to it: there's no single-writer rule, no parent-side index step, and nothing to keep in sync. Deleting a run means removing its folder.
 - **Every run is kept**, optimiser candidates included, so any result can be looked up later.
 
 Rules:

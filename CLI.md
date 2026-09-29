@@ -9,7 +9,7 @@
 | `sbt2 data status` | Show which symbols, data types and days are in the catalog, and flag gaps. |
 | `sbt2 run <spec.toml>` | Expand a spec file and execute the runs, in parallel, fetching missing data first; without `part`, runs train and validation. `--memory-budget SIZE` and `--memory-per-run SIZE` override the run settings for this invocation (see *Run settings* in [[Run]]). With an `[optimise]` table, tune on train, rank on validation and report the best parameters. Prints a summary table per part. `--part test` runs the locked final check; `--reuse-test` overrides the lock and marks the result contaminated. |
 | `sbt2 report` | Generate a tearsheet or comparison for stored runs. `--benchmark` overrides the strategy's default. |
-| `sbt2 runs list \| show \| delete` | Query and manage the results store. `list` shows one row per run. `delete` refuses test runs. |
+| `sbt2 runs list \| show \| delete` | Query and manage the results store. `list` shows one row per finished run, oldest first: run_id, strategy, part, dates, net return, Sharpe, max drawdown and trade count; `--strategy` and `--part` filter it. `show <run_id>` prints the run's summary, then its resolved spec as JSON; a failed run has no summary, and `show` says so. `delete <run_id>` asks first unless `--yes`, removes the run's folder, partial ones of failed runs included, and refuses test runs. |
 
 ## Options
 
