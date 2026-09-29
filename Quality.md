@@ -62,6 +62,18 @@ Findings from these tests that the design depends on:
 - **Nautilus's typed writers are atomic.** Ingest needs no staging area of its own; it only mirrors the rename for the files it writes with pyarrow. See [[Data]].
 - **`dispose_on_completion=False` is required.** With the default, the run returns normally but the cache has no account, positions or funding adjustments. See [[Run]].
 
+## systemd characterization tests
+
+They pin how `systemd-run --user --scope` caps a run's memory, which `batch` relies on (see *Memory cap* in [[Run]]). They live in `tests/characterization/systemd/` under the `characterization` and `systemd` markers. They're excluded by default and in CI, because they need `systemd-run` and a systemd user session, which the CI container has neither of: `uv run pytest -m systemd`.
+
+| Pinned behavior | Protects |
+|---|---|
+| A child over `MemoryMax` with `MemorySwapMax=0` is killed with SIGKILL (return code −9), and its scope's `Result` is `oom-kill` | The out-of-memory error in [[Run]] |
+| A child under the cap runs to completion, and its scope disappears | Runs within their cap are unaffected |
+| A killed scope stays loaded until `reset-failed` | `batch` reading `Result`, then resetting |
+| With `MemoryMax` alone, a child over the cap survives by swapping (skipped on hosts without swap) | `MemorySwapMax=0` in `batch` |
+| Without a user session bus, `systemd-run --user` exits 1 and never starts the child | The up-front session check in `batch` |
+
 ## Golden-run tests
 
 They live in `tests/golden/` under the `golden` pytest marker and run in CI with the rest of the suite.

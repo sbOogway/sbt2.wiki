@@ -264,7 +264,7 @@ C4Deployment
     Deployment_Node(session, "User session", "systemd --user") {
       Container(parent, "sbt2 parent process", "Python", "Python API or CLI, orchestration")
       Container(notebook, "Notebook", "Jupyter")
-      Deployment_Node(scope, "Transient scope, one per run", "systemd-run --user --scope, cgroup MemoryMax") {
+      Deployment_Node(scope, "Transient scope, one per run", "systemd-run --user --scope, cgroup MemoryMax, MemorySwapMax=0") {
         Container(child, "Backtest process", "Python + nautilus_trader 2.0.0rc6.dev20260927")
       }
     }

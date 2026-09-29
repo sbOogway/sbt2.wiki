@@ -53,12 +53,41 @@ The streaming **chunk size** is fixed per data type in the run settings (see bel
 
 ## batch
 
-1. **preflight** for every run.
-2. **Execute** each run in a **fresh process** (never a reused pool worker) with a hard memory cap (a cgroup `MemoryMax`, e.g. via `systemd-run --user --scope`). A fresh process is needed for the cap to apply, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. The child writes through a sink from the `ResultStore` straight into `runs/{run_id}/`.
+1. **preflight** for every run, and a check that the **systemd user session** is there (see *Memory cap* below). Without one the batch is refused before any run starts.
+2. **Execute** each run in a **fresh process** (never a reused pool worker) under a hard memory cap. A fresh process is needed for the cap to apply, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. The child writes through a sink from the `ResultStore` straight into `runs/{run_id}/`.
 3. **Finish.** The child's sink computes the headline metrics and writes the run's summary last (see [[Results]]); the run then shows in `sbt2 runs list`. The parent writes nothing to the store.
 4. **On any failure, the program crashes.** If a run fails for any reason (strategy error, data error, out of memory), `batch` stops the other runs and exits with the error, naming the failed run and its folder. No retries, no cleanup. A failed run has no summary, so it doesn't show up in `sbt2 runs list`; its partial folder stays on disk for inspection until you delete it.
 
 A batch is any list of run specs: parts, parameters, symbols, strategies or an optimiser's candidates. Runs execute in parallel, one fresh process each, at most **`memory.budget ÷ memory.per_run`** at a time. Each child writes only its own run folder.
+
+### Memory cap
+
+Each child runs in its own transient systemd scope, named after its run:
+
+```
+systemd-run --user --scope --quiet --unit=sbt2-{run_id} \
+  --property=MemoryMax={memory.per_run} --property=MemorySwapMax=0 \
+  <child command>
+```
+
+What `systemd-run` does, pinned in [[Quality]]:
+
+- **Over the cap**, the kernel kills the child with SIGKILL, and the parent sees return code −9. The scope's `Result` is `oom-kill`, which tells an out-of-memory kill apart from any other SIGKILL; `batch` reads it and raises the out-of-memory error.
+- **`MemorySwapMax=0` is required.** With `MemoryMax` alone, a child over the cap spills into swap and keeps running.
+- **Under the cap**, the child runs normally and its scope disappears when it exits.
+- **A killed scope stays loaded** as a failed unit until `systemctl --user reset-failed sbt2-{run_id}.scope`. `batch` reads `Result` first, then resets it.
+- **Without a user session bus** (no `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR`, as in CI and most containers), `systemd-run --user` exits 1 and never starts the child. That is why `batch` checks for the session up front. There is no fallback: an address-space rlimit counts virtual memory, and an empty nautilus engine reserves 2.6 GB of it for 196 MB resident, so it can't serve as a cap.
+
+**Cost of a fresh process**, measured with `scripts/measure-fresh-process.py` on a 20-core machine (median of 10):
+
+| Fresh process | Wall time | Peak RSS |
+|---|---|---|
+| Bare interpreter | 0.01 s | 24 MB |
+| `import nautilus_trader.backtest` | 0.05 s | 87 MB |
+| `import sbt2.cli` | 0.36 s | 204 MB |
+| `sbt2 run` of the golden `ma_cross` spec (five days of 1-minute data) | 0.43 s | 325 MB |
+
+So each run pays about 0.35 s and 200 MB before it starts, mostly for sbt2's own imports rather than nautilus's. That's negligible next to a real run (the month of real data in [[Quality]] takes minutes), and `memory.per_run` must leave room for it.
 
 ### Run settings
 
@@ -78,4 +107,4 @@ The **result identity** is `(spec hash, code identity, data fingerprint)`. See [
 
 ## Errors
 
-Typed errors: missing data, instrument/asset-class mismatch, snapshot buffer overflow, liquidation without quotes (the pre-flight ones share `PreflightError`), test already seen, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` stops the whole program with that error. Nothing here prints; it logs.
+Typed errors: no systemd user session, missing data, instrument/asset-class mismatch, snapshot buffer overflow, liquidation without quotes (the pre-flight ones share `PreflightError`), test already seen, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` stops the whole program with that error. Nothing here prints; it logs.
