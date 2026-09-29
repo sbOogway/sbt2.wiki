@@ -28,6 +28,7 @@ The first use case is crypto perpetuals, documented on its own pages ([[Crypto p
 - [[Decisions]]: what we chose and why
 - [[Deferred]]: parked for later
 - [[Lessons from v1]]
+- [[Paper extraction]]: research papers to structured records, outside sbt2
 - [[References]]: papers and projects the design draws on
 
 ## Status
