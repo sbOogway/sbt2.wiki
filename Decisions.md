@@ -21,7 +21,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Instrument specs from nautilus's adapter for the source where one exists | No hand-written mapping to nautilus instruments. The Bybit client needs no keys, but its margin is a placeholder, so the source overwrites it. Fees aren't on v2 instruments; they come from the venue profile's fee model. |
 | Nautilus's public catalog writers (`write_trade_ticks`, `write_order_book_deltas`, `write_mark_price_updates`, …) with explicit day bounds | In v2 the catalog is Rust and its writers take `start` / `end`, so whole-day file names need no private internals. Replaces v1's direct-Arrow writer. |
 | Funding rates are the one hand-written catalog file | v2 has no Python writer for `FundingRateUpdate`. Ingest writes the file in nautilus's own schema, guarded by a round-trip test; it switches to a public writer when one appears. |
-| No manifest: coverage, instrument types and fingerprints come from nautilus's catalog | Less code and no second record to keep in sync. Nautilus derives coverage from file names without reading data. |
+| No manifest: coverage and instrument types come from nautilus's catalog | Less code and no second record to keep in sync. Nautilus derives coverage from file names without reading data. |
 | Catalog files named with whole-day bounds | Nautilus's coverage query then shows a missing day as an exact gap, instead of tiny gaps between each day's last and first timestamp. |
 | `data` module is the only catalog reader | Engine, runner, research and the CLI stopped reading the catalog each in their own way. |
 | Dated instrument-spec snapshots, pinned by ingest | Re-downloading a spec must not silently change old runs. |
@@ -49,7 +49,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Asset classes, data sources and venue profiles are plug-ins | The core stays general; the first use case (crypto perps) lives on its own pages. |
 | High-level `BacktestNode` with streaming | Config-driven, and streams natively, which is essential for L2 memory safety. |
 | One isolated process per run, parallel batches | A crash or out-of-memory kills one run, not the program. |
-| run_id is a UUIDv7, plus spec hash, code identity and data fingerprint | Unique, time-sortable ids; see the code identity decision under *Library*. |
+| run_id is a UUIDv7, plus the spec hash | Unique, time-sortable ids; the spec hash groups reruns of the same backtest request. |
 | Seed in the run spec with a fixed default | Random fill models stay reproducible. |
 | One strategy per run | Keeps things simple. Multi-strategy accounts are deferred. |
 | Venue profile names the venue and its nautilus asset and instrument class; spec files name instruments by full nautilus `InstrumentId` | One place decides the asset profile; mismatched instruments fail the pre-flight instrument check. Nautilus can't build venue-specific ids (e.g. Bybit's `-LINEAR`) from a bare symbol, so sbt2 doesn't either. |
@@ -57,7 +57,6 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | `run.execute` writes through an output sink interface, straight into the run's folder; no staging | Streaming output without the engine knowing about storage. Staging and commit were more work than they're worth. |
 | Fresh process per run, never a reused worker | The cgroup memory cap applies per process, and no nautilus global state leaks between runs. |
 | No memory estimate in pre-flight; the per-run cgroup cap is the only memory guard | The row-count estimate was a guess on top of the real guarantee. A run over the cap crashes the program like any other failure. Concurrency = budget ÷ per-run cap; chunk size is fixed per data type. |
-| Result identity = spec hash + code identity + data fingerprint | The spec hash says what was asked; the rest says what actually ran. |
 | Equity valued at the asset class's valuation price | Mark-to-market needs one defined price; for perps that's the mark price. |
 | Valuation done by nautilus's portfolio (`use_mark_prices`) | No valuation code in sbt2. |
 | Resolved run spec maps 1:1 onto nautilus's `BacktestRunConfig` | No second config model to translate; `run.execute` builds the config straight from it. Hashed as canonical JSON of the resolved spec minus machine-only fields, because v2 configs have no JSON form and their `id` is random. |
@@ -87,7 +86,7 @@ Details in [[Library]].
 | An override (`reuse_test`) runs anyway and marks the result contaminated for good | Deliberate reuse stays possible, but never silent. |
 | Renaming or moving the class escapes the lock, and that is accepted | The lock guards against honest mistakes, not deliberate cheating. Catching renames would need a similarity heuristic. |
 | Test runs can't be deleted, and count from the moment they start | The lock reads them from the results store; no separate ledger to keep in sync. |
-| Code identity = sbt2 version + nautilus version + hash of the user's whole top-level package | Strategies live outside sbt2, so one git SHA can't describe the code that ran. Hashing the whole package catches edits in helper modules and covers uncommitted code, so there's no dirty-tree flag. |
+| No record of which code or data a run used: no git revision, package hash or data fingerprint | For a single user they cost more than they give. The spec hash and the known gaps are recorded. |
 | Missing data is fetched automatically before a run, from the source the venue profile names | The user shouldn't manage downloads and ingests to run a backtest. |
 | One configurable root, `SBT2_HOME` (default `~/.local/share/sbt2`); venue profiles, source config and known gaps ship in the package that provides them | Paths relative to the working directory break once sbt2 is installed elsewhere; data downloaded once serves every project. |
 | Sources and venue profiles are entry-point plug-ins; Bybit registers the same way | Other packages can add venues and sources without a release of sbt2. |

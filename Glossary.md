@@ -15,7 +15,6 @@ Terms used across this wiki, grouped by topic.
 | **Splitter** | The interface that divides a backtest's period into parts; `Split` is the first. See [[Library]]. |
 | **Test lock** | A test run is refused when its lineage already ran on overlapping test dates, unless overridden. See [[Run]]. |
 | **Lineage** | All versions of one strategy class, keyed by its qualified name. |
-| **Package hash** | Hash of every module in the strategy's top-level package. Part of the code identity. |
 | **Contaminated** | Marks a test result that overrode the lock: its lineage had already run on those dates. |
 | **Survivorship bias** | Testing only on instruments that still exist today, silently skipping the ones that died or were delisted. It inflates cross-sectional results. |
 | **Point-in-time universe** | The set of instruments that actually existed at each moment in history. Removes survivorship bias. [[Deferred]]. |
@@ -28,14 +27,10 @@ Terms used across this wiki, grouped by topic.
 | **Spec file** | A TOML file of run specs, the CLI's equivalent of a `sbt2.backtest` call. Lists inside it expand into one run spec per combination (a **batch**). |
 | **Resolved run spec** | A run spec with every name replaced by its contents: instrument ids, asset profile, the part's dates, venue profile values, parameter defaults, warm-up. It is a nautilus `BacktestRunConfig` plus split, part and strategy path. |
 | **Spec hash** | Hash of the resolved run spec. Same hash = same backtest request. |
-| **Code identity** | The sbt2 version, the nautilus version and the strategy's package hash. |
-| **Result identity** | `(spec hash, code identity, data fingerprint)`. Two runs are the same result only if all three match. |
 | **Output sink** | The interface `run.execute` hands its output to once, at the end of the run: equity, carry and nautilus's reports. The results store hands one out per run, writing straight into the run's folder. See [[Results]]. |
 | **run_id** | A UUIDv7 (a unique id that sorts by creation time), new for every execution. Re-running a spec gives the same spec hash and a new run_id. |
-| **RunOutput** | The raw facts a run produced: equity, fills, positions, carry ledger, status, provenance. No metrics. |
-| **Summary / index** | A run's `summary.parquet` (headline metrics, identity, provenance), written last, so only finished runs have one. The index is a DuckDB view over all summaries. See [[Results]]. |
-| **Provenance** | What's needed to reproduce a run: spec hash, code identity, data fingerprint, seed, universe. |
-| **Data fingerprint** | A hash of the names and sizes of the catalog files in a run's window, plus its instruments. Identifies exactly which data was used. |
+| **RunOutput** | The raw facts a run produced: equity, fills, positions, carry ledger, status. No metrics. |
+| **Summary / index** | A run's `summary.parquet` (the run's spec, known gaps and headline metrics), written last, so only finished runs have one. The index is a DuckDB view over all summaries. See [[Results]]. |
 | **Golden run** | A fixed spec whose results are stored; tests check it keeps producing the same numbers. See [[Quality]]. |
 | **Characterization test** | A test that records how existing code (here: nautilus) behaves today, right or wrong, so a change to that behavior fails loudly. See [[Quality]]. |
 
@@ -54,7 +49,7 @@ Terms used across this wiki, grouped by topic.
 | **Streaming / chunks** | Reading the catalog piece by piece during a run instead of loading it all into memory. |
 | **Bar** | Open/high/low/close/volume over a fixed interval, built by nautilus during the run (an `INTERNAL` bar type) from trades or from 1-minute candles. |
 | **Candle** | A 1-minute bar as the source serves it (an `EXTERNAL` bar type), stored in the catalog and stamped 1 ns before its close. The only bars that are stored. |
-| **Known gaps** | Per-source list of days confirmed missing at the source. The coverage check allows them and records them in provenance. See [[Data sources]]. |
+| **Known gaps** | Per-source list of days confirmed missing at the source. The coverage check allows them and records them in the run's summary. See [[Data sources]]. |
 | **RPI trades** | Bybit's Retail Price Improvement trades, marked in its dumps. [[Deferred]]. |
 
 ## Strategy

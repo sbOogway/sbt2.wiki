@@ -23,7 +23,7 @@ A source ships its config inside the package that provides it (sbt2 itself for B
 
 ## Known gaps
 
-Sources sometimes lack a day (e.g. a missing dump file). Each source keeps a **known-gaps list** in its shipped config (`known_gaps`, e.g. `{ symbol = "BTCUSDT", data = "trades", day = 2020-03-25 }`): (instrument, data type, day) entries confirmed as unavailable at the source. [[Run]]'s coverage check allows these days and records them in the run's provenance; any other missing day still fails the run. A gap is added to the list deliberately, never automatically. A day the source serves with no rows is not a gap: ingest writes it as a zero-row file (see [[Data]]).
+Sources sometimes lack a day (e.g. a missing dump file). Each source keeps a **known-gaps list** in its shipped config (`known_gaps`, e.g. `{ symbol = "BTCUSDT", data = "trades", day = 2020-03-25 }`): (instrument, data type, day) entries confirmed as unavailable at the source. [[Run]]'s coverage check allows these days and records them in the run's summary; any other missing day still fails the run. A gap is added to the list deliberately, never automatically. A day the source serves with no rows is not a gap: ingest writes it as a zero-row file (see [[Data]]).
 
 | Source | Status | Page |
 |---|---|---|

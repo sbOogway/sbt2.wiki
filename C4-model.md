@@ -96,7 +96,7 @@ C4Component
       Component(sources, "sources/*", "source adapters", "URLs, raw paths, parsers, known gaps")
       Component(download, "download", "Python", "Network to raw files. Atomic, idempotent, retries")
       Component(ingest, "ingest", "Python", "Raw to catalog via nautilus's public writers. Streaming, day-atomic, day-named files")
-      Component(catalogread, "catalog", "Python", "Reader: coverage, fingerprints, notebook loaders. Writer: used only by ingest")
+      Component(catalogread, "catalog", "Python", "Reader: coverage, notebook loaders. Writer: used only by ingest")
     }
   }
 

@@ -78,7 +78,6 @@ Either way the split resolves to dates, and the dates are hashed. There is no em
 
 The test part is judged **once per strategy**, so it can't quietly turn into a second validation set. Validation isn't locked: it's the check you're meant to repeat.
 - **Lineage:** all versions of a strategy class, keyed by its qualified name (`my_strats.trend:Trend`).
-- **Version:** a hash of every module in the user's top-level package, recorded with each run (see *code identity* in [[Run]]).
 - A test run is refused when its dates overlap a test period its lineage already ran on, whichever version or parameters did it. Moving the boundary therefore doesn't escape the lock.
 - `reuse_test=True` (`--reuse-test`) overrides the refusal. The result is then marked **contaminated** for good, naming the earlier runs.
 - The lock reads the results store: a test run counts from the moment it starts, and it can't be deleted (see [[Results]]).

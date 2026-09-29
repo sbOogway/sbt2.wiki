@@ -4,7 +4,7 @@
 
 ## RunOutput and the output sink
 
-**RunOutput**: equity series (nautilus's portfolio snapshots), fills, positions, the carry ledger (nautilus's funding adjustments), optionally orders, the run status, the resolved spec and provenance. Every table comes from nautilus; sbt2 computes none of them.
+**RunOutput**: equity series (nautilus's portfolio snapshots), fills, positions, the carry ledger (nautilus's funding adjustments), optionally orders, the run status and the resolved spec. Every table comes from nautilus; sbt2 computes none of them.
 
 The **output sink** is an interface, called once at the end of the run: `write_equity`, `write_carry`, `write_reports` with nautilus's own fills, positions, account and (optionally) orders reports, then `finalize`. `run.execute` writes to it and never knows where the data goes. The fill and position tables keep nautilus's report columns; sbt2 doesn't define its own. The store hands out a sink for each run; the default one writes parquet straight into the run's folder.
 
@@ -17,13 +17,13 @@ A `ResultStore` **interface**, so the backend can be swapped without touching ot
 **Default backend:**
 - `results/runs/{run_id}/` under the root as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a one-row `summary.parquet`.
 - A run's folder and its resolved spec are written when it starts; the backtest then writes directly into it. There is no staging area.
-- The summary holds the run_id, spec hash, strategy and its lineage, parameters, universe, split (its document as canonical JSON, as hashed) and part, the part's dates, code identity, data fingerprint, the known-gap days the run skipped (`known_gaps`, one `"instrument data-type day"` string each), the contamination mark, and headline metrics. It is written **last**, so only a finished run has one.
+- The summary holds the run_id, spec hash, strategy and its lineage, parameters, universe, split (its document as canonical JSON, as hashed) and part, the part's dates, the settlement currency, the known-gap days the run skipped (`known_gaps`, one `"instrument data-type day"` string each), the contamination mark, and headline metrics. It is written **last**, so only a finished run has one.
 - The **index** is a DuckDB **view** over `runs/*/summary.parquet`, not a table. Nothing writes to it: there's no single-writer rule, no parent-side index step, and nothing to keep in sync. Deleting a run means removing its folder.
 - **Every run is kept**, optimiser candidates included, so any result can be looked up later.
 
 Rules:
 - **A failed run crashes the program** (see [[Run]]). It has no summary, so it isn't listed; its partial folder stays until deleted. Any train or validation run can be deleted. **Test runs can't**: the test lock reads them (see [[Run]]), and deleting one would unlock its dates.
-- **Result identity** is `(spec hash, code identity, data fingerprint)`. The spec hash alone says what was asked for, not which code or data ran. `sbt2 runs list` groups by result identity, so reruns of an identical backtest show together and runs that only share a spec hash don't.
+- `sbt2 runs list` shows one row per run, oldest first. Reruns of the same spec share a spec hash.
 - Cross-sectional runs record their universe and carry a **survivorship warning** when the data source can't provide delisted instruments.
 - The store covers results only. The catalog uses nautilus's own storage layer, and raw downloads stay local files.
 

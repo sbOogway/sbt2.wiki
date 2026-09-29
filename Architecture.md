@@ -8,7 +8,7 @@ Diagrams of everything on this page: [[C4 model]]. The user's view of the packag
 
 | Module | Owns | Inside |
 |---|---|---|
-| [[Data]] | raw files, the catalog | `sources` (the source adapters), `download` (network → raw), `ingest` (raw → catalog, the only catalog writer), `catalog` (the reader: coverage and fingerprints from nautilus's catalog, notebook loaders; the writer ingest uses) |
+| [[Data]] | raw files, the catalog | `sources` (the source adapters), `download` (network → raw), `ingest` (raw → catalog, the only catalog writer), `catalog` (the reader: coverage from nautilus's catalog, notebook loaders; the writer ingest uses) |
 | [[Spec]] | what to run and on which dates | parse and expand spec files, **resolve and hash**, splits, venue profiles |
 | [[Strategy]] | the strategy base | the thin base over nautilus's `Strategy` (metadata, search space, bar subscriptions, warm-up gate), strategy loading and parameter resolution, sizing helpers and risk guards |
 | [[Run]] | executing backtests | pre-flight (fetching missing data, checks, the test lock), `execute` (one backtest in-process: the engine), `batch` (fresh processes, memory caps) |
@@ -96,8 +96,6 @@ Full list of terms: [[Glossary]].
 
 - **Run spec**: one backtest as written: strategy, parameters, instruments, period, split and part, venue profile, capital, seed, equity interval. A spec *file* may contain lists and expands into many run specs.
 - **Resolved run spec**: the run spec with every name replaced by its contents: instrument ids, asset profile, the part's dates, venue profile values, parameters with defaults filled in, warm-up. **This is what gets hashed**, so the same hash always means the same backtest *request*.
-- **Code identity**: the sbt2 version, the nautilus version and the hash of the user's strategy package.
-- **Result identity**: `(spec hash, code identity, data fingerprint)`. Two runs are the same result only if all three match.
-- **RunOutput**: the raw facts a run produced: equity series, fills, positions, carry ledger and status, plus provenance.
+- **RunOutput**: the raw facts a run produced: equity series, fills, positions, carry ledger and status.
 - **run_id**: a UUIDv7, unique per execution. Rerunning the same spec gives the same spec hash and a new run_id.
 - **Part**: train, validation or test. See [[Spec]].

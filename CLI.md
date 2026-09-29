@@ -9,7 +9,7 @@
 | `sbt2 data status` | Show which symbols, data types and days are in the catalog, and flag gaps. |
 | `sbt2 run <spec.toml>` | Expand a spec file and execute the runs, in parallel, fetching missing data first; without `part`, runs train and validation. With an `[optimise]` table, tune on train, rank on validation and report the best parameters. Prints a summary table per part. `--part test` runs the locked final check; `--reuse-test` overrides the lock and marks the result contaminated. |
 | `sbt2 report` | Generate a tearsheet or comparison for stored runs. `--benchmark` overrides the strategy's default. |
-| `sbt2 runs list \| show \| delete` | Query and manage the results store. `list` groups runs by result identity. `delete` refuses test runs. |
+| `sbt2 runs list \| show \| delete` | Query and manage the results store. `list` shows one row per run. `delete` refuses test runs. |
 
 ## Options
 
@@ -21,7 +21,7 @@
 
 Venue profiles and source config come from sbt2 and installed plug-ins (see [[Data sources]]); nothing is read from the working directory.
 
-Until `batch` exists (see [[Run]]), `sbt2 run` executes its runs **in-process, one after another**: it loads the spec file's runs, pre-flights every one of them, then for each opens a sink from the default [[Results]] store with its provenance and calls `execute`. On failure it logs the traceback and exits with status 1.
+Until `batch` exists (see [[Run]]), `sbt2 run` executes its runs **in-process, one after another**: it loads the spec file's runs, pre-flights every one of them, then for each opens a sink from the default [[Results]] store with its known gaps and calls `execute`. On failure it logs the traceback and exits with status 1.
 
 ## Output
 

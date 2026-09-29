@@ -14,7 +14,7 @@ Tests call `execute` directly with a temp-folder sink; `api` and `optimise` call
 
 ## preflight
 
-1. **Fetch and coverage** via [[Data]]: every instrument must have every declared data type on every trading day of the asset class's calendar in `[start − warm-up, end)`, answered by nautilus's catalog from its file names. Missing days are first **downloaded and ingested** from the source the venue profile names. Days on the source's **known-gaps list** (see [[Data sources]]) are allowed and recorded in provenance. Any other day still missing fails the run *before* it starts, with a clear message.
+1. **Fetch and coverage** via [[Data]]: every instrument must have every declared data type on every trading day of the asset class's calendar in `[start − warm-up, end)`, answered by nautilus's catalog from its file names. Missing days are first **downloaded and ingested** from the source the venue profile names. Days on the source's **known-gaps list** (see [[Data sources]]) are allowed and recorded in the run's summary. Any other day still missing fails the run *before* it starts, with a clear message.
 2. **Instrument check:** every instrument must be covered by the run's asset profile, i.e. its own nautilus `asset_class` and `instrument_class` match the profile's (`AssetProfile.covers`).
 3. **Snapshot check:** the part's length divided by the equity interval must fit nautilus's snapshot buffer (see *Equity* below).
 4. **Liquidation check:** a run with liquidation on must stream quotes, because nautilus's venue checks maintenance margin only against the top-of-book quote. A run with liquidation on and no quotes would never liquidate, so it is refused before anything is fetched (see [[Crypto perpetuals]]).
@@ -92,18 +92,6 @@ So each run pays about 0.35 s and 200 MB before it starts, mostly for sbt2's own
 ### Run settings
 
 Machine settings that never change results, so they're not in the run spec: `memory.budget` (total for a batch), `memory.per_run` (the cgroup cap of each child) and the chunk size per data type. They have built-in defaults, overridable in `settings.toml` under the root (see [[Architecture]]).
-
-## Provenance
-
-Every run records:
-- **run_id**: a UUIDv7, unique per execution and time-sortable
-- **spec hash** of the resolved spec
-- the **code identity**: the sbt2 version, the nautilus version and a hash of every module in the strategy's top-level package. The package hash covers uncommitted edits by construction, so there's no dirty-tree flag.
-- the strategy's **lineage** (its qualified name) and part, for the test lock
-- a **data fingerprint** from the catalog files in the run's window and its instruments (see [[Data]]), plus any known-gap days it skipped
-- the settlement currency, the seed and the universe of instruments
-
-The **result identity** is `(spec hash, code identity, data fingerprint)`. See [[Results]].
 
 ## Errors
 
