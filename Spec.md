@@ -67,7 +67,7 @@ Resolving replaces every name with its contents, using nautilus's own argument n
 - declared inputs → one `BacktestDataConfig` per data type: bars → trades, or with `bars = "candles"` → `Bar` with each instrument's 1-minute candle bar type in `bar_types`. The strategy base subscribes to the bar type built from each declared `BarSpecification` (see [[Strategy]]);
 - equity interval → `PortfolioConfig.snapshot_interval_ms`, with `use_mark_prices` from the asset class (the asset profile's `portfolio_config`);
 - parameters → defaults filled in and validated against the strategy by the strategy API's `resolve_params`, then placed in the strategy's `ImportableStrategyConfig`;
-- risk guards → a `RiskEngineConfig` (see [[Strategy]]).
+- `risk` → nautilus's `RiskEngineConfig` fields as they are, plus the drawdown limit the strategy base enforces (see [[Strategy]]).
 
 Spec imports the strategy here **for metadata only** (parameter schema, defaults, warm-up). The **resolved** run spec is hashed, so the same hash always means the same backtest, even if a venue profile changes.
 

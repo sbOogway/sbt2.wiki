@@ -183,7 +183,7 @@ C4Component
 
 ## 3c. Components: backtest process
 
-One backtest in one process. The strategy is a nautilus `Strategy` on the thin sbt2 base; it submits its own orders, and the risk guards act through nautilus's trading state. Funding, equity snapshots and bars are nautilus's own. See [[Strategy]] and [[Run]].
+One backtest in one process. The strategy is a nautilus `Strategy` on the thin sbt2 base; it submits its own orders through nautilus's `RiskEngine`, and the base's order gate enforces warm-up and the drawdown guard. Funding, equity snapshots and bars are nautilus's own. See [[Strategy]] and [[Run]].
 
 ```mermaid
 C4Component
@@ -194,11 +194,10 @@ C4Component
     Component(node, "BacktestNode", "nautilus", "Streams declared inputs in chunks, from part start minus warm-up to end")
     Component(sink, "Output sink", "interface from results", "Called once at the end: equity, carry, reports; finalize writes the summary")
     Component(venue, "Simulated venue", "nautilus built-ins", "Fee, fill, latency and margin models, liquidation, brackets, funding settlement at mark price")
-    Component(riskengine, "RiskEngine", "nautilus", "Order limits, trading state (kill switch)")
+    Component(riskengine, "RiskEngine", "nautilus", "Notional and rate limits per order")
     Component(portfolio, "Portfolio", "nautilus", "Mark-to-market valuation, equity snapshots")
 
-    Component(strategy, "Strategy", "nautilus Strategy on the sbt2 base, from the user's package", "Bar handlers, sizing, orders and brackets; warm-up gate drops orders before the part")
-    Component(risk, "Risk guards", "sbt2", "Drawdown and exposure caps; trip the trading state")
+    Component(strategy, "Strategy", "nautilus Strategy on the sbt2 base, from the user's package", "Bar handlers, sizing, orders and brackets; order gate drops orders before the part and after the drawdown guard trips")
   }
 
   ContainerDb(catalog, "Catalog", "ParquetDataCatalog")
@@ -208,7 +207,6 @@ C4Component
   Rel(node, catalog, "Streams")
   Rel(node, strategy, "Bars, fills, rejects")
   Rel(strategy, riskengine, "Orders, brackets")
-  Rel(risk, riskengine, "Trading state")
   Rel(riskengine, venue, "Allowed orders")
   Rel(venue, portfolio, "Fills, funding adjustments, account state")
   Rel(execute, portfolio, "Equity snapshots, after the run")

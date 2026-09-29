@@ -50,11 +50,15 @@ Nautilus's own `StrategyConfig` can't carry the extra fields: it silently drops 
 
 ## Sizing and risk
 
-- **Sizing:** the strategy sizes its own orders. It can use nautilus's `FixedRiskSizer`, or small sbt2 helpers where nautilus has none (equal weight, vol scaling, caps).
-- **Risk** is mostly nautilus's `RiskEngine`, configured per run: maximum notional per order and order submit/modify rate limits.
-  - Its **trading state** is the kill switch: `REDUCING` allows only orders that shrink positions, and `HALTED` blocks all orders.
-  - Only what nautilus lacks is custom: a **drawdown limit** and **exposure caps**. When they trip, they switch the trading state instead of keeping state of their own.
+- **Sizing:** the strategy sizes its own orders with nautilus: `FixedRiskSizer`, `self.portfolio` (equity, `net_exposure`) and indicators such as ATR. sbt2 has no sizing helpers.
+- **Risk** is nautilus's `RiskEngine`, configured per run by the spec's `risk` key with nautilus's own field names: `max_notional_per_order`, `max_order_submit_rate` and `max_order_modify_rate`.
+- The one custom guard is a **drawdown limit**, also under `risk`. Nautilus v2 has no Python API to switch its trading state, so the guard lives in the base: when equity falls that far below its peak, the base calls `market_exit()` and its order gate (the one that drops orders during warm-up) drops every new order for the rest of the run. The trip is recorded in the run's results.
+- There are no exposure caps: `max_notional_per_order` bounds each order, and a strategy reads `self.portfolio.net_exposure` itself.
 - **Per-trade stops** are real resting nautilus brackets (`OrderFactory.bracket`), never emulated at the bar close.
+
+## Other data
+
+Every run streams the asset class's carry and reference data (for crypto perpetuals, funding rates and mark prices), so a strategy subscribes to them with nautilus's `subscribe_funding_rates` and `subscribe_mark_prices`. A trades run streams trades, which `subscribe_trades` delivers. Quotes come with L2 (M6).
 
 ## Metadata
 
