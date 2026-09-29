@@ -54,7 +54,11 @@ Nautilus's own `StrategyConfig` can't carry the extra fields: it silently drops 
 - **Risk** is nautilus's `RiskEngine`, configured per run by the spec's `risk` key with nautilus's own field names: `max_notional_per_order`, `max_order_submit_rate` and `max_order_modify_rate`.
 - The one custom guard is a **drawdown limit**, also under `risk`. Nautilus v2 has no Python API to switch its trading state, so the guard lives in the base: when equity falls that far below its peak, the base calls `market_exit()` and its order gate (the one that drops orders during warm-up) drops every new order for the rest of the run. The trip is recorded in the run's results.
 - There are no exposure caps: `max_notional_per_order` bounds each order, and a strategy reads `self.portfolio.net_exposure` itself.
-- **Per-trade stops** are real resting nautilus brackets (`OrderFactory.bracket`), never emulated at the bar close.
+- **Per-trade stops** are real resting nautilus brackets (`OrderFactory.bracket`), never emulated at the bar close. How the simulated venue handles them is pinned on both feeds by `test_brackets.py` (see [[Quality]]):
+  - The exits rest once the entry fills. The first bar or trade that reaches an exit fills it, and the other exit is cancelled (OCO).
+  - A take-profit limit fills at its price. A stop-loss fills at its trigger on a bar that crosses it, but at the trade's price on a trade that gaps through it, so a trades run books the gap as slippage and a candle run doesn't.
+  - `modify_order` moves a resting stop's trigger, and a resting limit's price and quantity; the order then fires only at the new values. Trailing a stop is a `modify_order` on the bracket's stop-loss, which stays linked: when it fires, the take-profit is still cancelled.
+  - **A partially filled entry is not protected by nautilus.** On the entry's first fill both exits are released for the entry's **full** quantity, not the filled part; an exit is cut to the position only when it fills. When an exit fills, the entry's unfilled remainder stays open, and its later fills open a position with no stop-loss or take-profit. A strategy that enters with a limit must cancel the entry's remainder when an exit fills.
 
 ## Other data
 
