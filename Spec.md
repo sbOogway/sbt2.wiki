@@ -34,17 +34,23 @@ You write specs as TOML. A file may contain **lists**, and is then expanded into
 
 ```toml
 strategy    = "my_strats.orb:Orb"
-instruments = ["BTCUSDT-LINEAR.BYBIT", "ETHUSDT-LINEAR.BYBIT"]    # 2
+instruments = ["BTCUSDT-LINEAR.BYBIT", "ETHUSDT-LINEAR.BYBIT"]    # one universe
 period      = [2020-01-01, 2025-01-01]
 split       = { validation = 0.2, test = 0.2 }
-part        = "train"
 venue       = "bybit_linear"
 capital     = "10000 USDT"
-
+                                     # no part: train and validation, × 2
 [params]
 lookback = [20, 50]                  # × 2 → 4 run specs
 stop_pct = 0.02
 ```
+
+- **What expands:** a list in `[params]`, and `part`. Every list expands into its Cartesian product with every other. `instruments` is the strategy's universe, not a list to expand: one run trades all of them. `period` is a pair of dates.
+- **`part`** is a part's name, a list of names (`part = ["validation", "test"]`), or missing, which means train and validation. Test runs only when asked for.
+- **Order:** by part first, then by the `[params]` lists, with keys in file order and values in list order. The same file always expands in the same order.
+- **All or nothing.** Every run is resolved and validated before anything runs, so one bad combination fails the whole load. Its typed error carries a note naming the combination (`in the train run with bar='1-SECOND-LAST'`).
+- **No duplicates.** Two combinations that resolve to the same hash, such as `lookback = [20, 20]` or `stop_pct = ["0.02", 0.02]`, fail with `DuplicateRunError`. An empty list, which would expand into no runs, fails with `EmptyListError`.
+- Overrides replace top-level keys before expansion, so a list in an overridden `params` expands too.
 
 With an `[optimise]` table (`optimiser = "grid"`, `objective = "sharpe"`), the optimiser searches the strategy's declared search space instead, tuning on train and ranking on validation, and lists in `[params]` override it for their parameter. See [[Library]].
 
@@ -120,4 +126,4 @@ Splits are `Splitter` objects, part of the run spec, not named in config. Every 
 
 ## Errors
 
-Typed errors: unknown spec key (listing the valid ones), unknown `bars` value (`UnknownBarSourceError`), a declared bar candles can't build (`CandleBarError`), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind (a split table whose keys fit no splitter), missing split, unknown part, unknown venue profile, venue profile without a `source`, fractions that aren't positive, add up to 1 or more, or leave a part empty once rounded, dates outside the period or out of order, fractions mixed with dates, instrument on another venue.
+Typed errors: unknown spec key (listing the valid ones), unknown `bars` value (`UnknownBarSourceError`), a declared bar candles can't build (`CandleBarError`), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind (a split table whose keys fit no splitter), missing split, unknown part, two runs of a spec file that resolve to the same backtest (`DuplicateRunError`), an empty list (`EmptyListError`), unknown venue profile, venue profile without a `source`, fractions that aren't positive, add up to 1 or more, or leave a part empty once rounded, dates outside the period or out of order, fractions mixed with dates, instrument on another venue.

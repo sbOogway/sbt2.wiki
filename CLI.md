@@ -21,7 +21,7 @@
 
 Venue profiles and source config come from sbt2 and installed plug-ins (see [[Data sources]]); nothing is read from the working directory.
 
-Until `batch` exists (see [[Run]]), `sbt2 run` executes its one run **in-process**: it loads the spec, opens a sink from the default [[Results]] store with its provenance and calls `execute`. On failure it logs the traceback and exits with status 1.
+Until `batch` exists (see [[Run]]), `sbt2 run` executes its runs **in-process, one after another**: it loads the spec file's runs, pre-flights every one of them, then for each opens a sink from the default [[Results]] store with its provenance and calls `execute`. On failure it logs the traceback and exits with status 1.
 
 ## Output
 
