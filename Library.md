@@ -10,7 +10,7 @@ A nautilus strategy on the sbt2 base, and nothing else:
 from dataclasses import dataclass
 from typing import Annotated
 
-from sbt2 import Grid, Range, Split, Strategy, backtest
+from sbt2 import FractionSplit, Grid, Range, Strategy, backtest
 
 
 @dataclass(frozen=True)
@@ -28,14 +28,14 @@ tuned = backtest(
     Trend,
     instruments=["BTCUSDT-LINEAR.BYBIT"],
     period=("2020-01-01", "2025-01-01"),
-    split=Split(validation=0.2, test=0.2),
+    split=FractionSplit(validation=0.2, test=0.2),
     optimise=Grid(objective="sharpe"),
 )
 final = backtest(
     Trend,
     instruments=["BTCUSDT-LINEAR.BYBIT"],
     period=("2020-01-01", "2025-01-01"),
-    split=Split(validation=0.2, test=0.2),
+    split=FractionSplit(validation=0.2, test=0.2),
     params=tuned.best_params,
     part="test",
 )
@@ -61,9 +61,9 @@ A split divides a backtest's `period` into three **parts**, in time order:
 | **validation** | checking what was fitted on data it wasn't fitted on: the optimiser ranks candidates here | as often as you like |
 | **test** | the final answer | once per strategy: locked |
 
-Splits are `Splitter` objects; `Split` is the first:
-- `Split(validation=0.2, test=0.2)`: the last 20% of the period is test and the 20% before it validation;
-- `Split(validation_start="2023-01-01", test_start="2024-01-01")`: the same by date.
+Splits are `Splitter` objects:
+- `FractionSplit(validation=0.2, test=0.2)`: the last 20% of the period is test and the 20% before it validation;
+- `DateSplit(validation_start="2023-01-01", test_start="2024-01-01")`: the same by date.
 
 Either way the split resolves to dates, and the dates are hashed. There is no embargo: each part starts where the one before it ends. A call without `part` runs train and validation; test is only run when asked for. See [[Spec]].
 

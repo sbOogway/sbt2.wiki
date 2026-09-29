@@ -6,13 +6,13 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
-| **Split** | Divides a run spec's period into train, validation and test, e.g. `Split(validation=0.2, test=0.2)`. Resolved to dates. See [[Spec]]. |
+| **Split** | Divides a run spec's period into train, validation and test, e.g. `FractionSplit(validation=0.2, test=0.2)`. Resolved to dates. See [[Spec]]. |
 | **Part** | One section of a split: **train** (tune), **validation** (check what you tuned, as often as you like), **test** (final answer, locked). Each is run separately with fresh capital. |
 | **In-sample / out-of-sample (IS / OOS)** | In-sample is data you tuned on (train). Out-of-sample is data you didn't (validation, test). Only out-of-sample results say anything about the future. |
 | **Warm-up** | Data streamed before a part starts so indicators have history. Orders are blocked during warm-up and nothing in it is measured. Declared by the strategy from its parameters. |
 | **Leakage / look-ahead** | Any way information from the future, or from data you shouldn't see, reaches a decision. It makes results look better than they can be. |
 | **Walk-forward** | Repeating tune → check over rolling windows through history instead of one fixed split. [[Deferred]]. |
-| **Splitter** | The interface that divides a backtest's period into parts; `Split` is the first. See [[Library]]. |
+| **Splitter** | The abstract base class that divides a backtest's period into parts; `FractionSplit` and `DateSplit` are the built-in ones. See [[Library]]. |
 | **Test lock** | A test run is refused when its lineage already ran on overlapping test dates, unless overridden. See [[Run]]. |
 | **Lineage** | All versions of one strategy class, keyed by its qualified name. |
 | **Contaminated** | Marks a test result that overrode the lock: its lineage had already run on those dates. |

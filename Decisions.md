@@ -38,7 +38,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | The engine is a function, `run.execute`, not a module; `run.batch` orchestrates | `execute` stays testable in-process without a module boundary; pre-flight and processes sit next to it in one module. |
 | Hash the resolved spec, not names | Editing a venue profile must change the hash. |
 | Parts are UTC and half-open, with no embargo | No off-by-one at boundaries. A gap between parts only discards data. Replaces the checked embargo. |
-| Splits are `Splitter` objects in the run spec, not named in config; `Split` first | A split belongs to the experiment, and its resolved dates are in the hash, so old results stay distinguishable. New schemes arrive as new `Splitter`s. Replaces global named splits. |
+| Splits are `Splitter` objects in the run spec, not named in config; `FractionSplit` and `DateSplit` first | A split belongs to the experiment, and its resolved dates are in the hash, so old results stay distinguishable. New schemes arrive as new `Splitter`s. Replaces global named splits. |
 | Warm-up declared by the strategy from its params | Warm-up follows the parameters; it can't be forgotten in the spec. |
 | Stop-loss / take-profit are nautilus brackets | Real resting orders, where v1 emulated stops at the bar close. Nautilus links entry and exits (OTO/OCO) and cancels the other exit; no order linking in sbt2. |
 | Risk: nautilus `RiskEngine` and trading state, plus drawdown and exposure guards | Order limits and the kill switch already exist in nautilus. Only what it lacks is custom, and it acts through the trading state. |
