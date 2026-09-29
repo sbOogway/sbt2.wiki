@@ -6,6 +6,8 @@
 
 A resolved run spec **maps one-to-one onto a nautilus `BacktestRunConfig`**: nautilus's own constructor arguments kept as plain data, plus the few fields nautilus has no place for (split, part, strategy import path). sbt2 has no config model of its own, and no dataclass that copies nautilus config fields; one function builds the nautilus configs from the resolved spec, and `run.execute` hands them to nautilus. The plain form exists because nautilus's config objects can't be hashed, compared or serialized (see below).
 
+The layout of that plain data belongs to spec. Code outside it **asks the resolved spec** instead of indexing its venue and data arguments: `venue_name`, `currency` (the starting balance's), `liquidation_enabled`, `data_types` (the nautilus classes the run streams), `instrument_ids` and `data_window` (the span the data is read over, warm-up included). [[Run]]'s preflight builds its data selection from these.
+
 ## Run spec
 
 A run spec is **the complete description of one backtest: everything needed to run it, and nothing else.**
