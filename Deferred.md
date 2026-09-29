@@ -12,7 +12,7 @@ Parked on purpose. Not forgotten.
 
 ## Open verification items
 
-- Does `chunk_size` streaming handle `OrderBookDelta` + `TradeTick` correctly, including `F_LAST` batching across chunk boundaries? Planned as the first spike: stream a week of L2 for one symbol and measure peak memory. Pick the default `memory.per_run` and chunk sizes from it.
+- Does `chunk_size` streaming handle `OrderBookDelta` + `TradeTick` correctly, including `F_LAST` batching across chunk boundaries? Planned as the first spike: stream a week of L2 for one symbol and measure peak memory. Check the default `memory.per_run` (4G) against it and pick the chunk sizes.
 - Source-specific open items live on each source's page, e.g. [[Source Bybit]].
 - Do brackets and `modify_order` on the simulated venue behave as expected, including partial fills of the entry? Pin it with characterization tests before strategies rely on it.
 - **Move the nautilus pin to 2.0.0rc6 on PyPI** once it's released (currently pinned to the `nightly` wheel `2.0.0rc6.dev20260927`, see [[Quality]]). **Deadline:** the index keeps nightlies for only 30 publication dates, so this must happen, or the pin must move to a newer nightly, by late October 2026. Run the nautilus characterization tests and the golden tests first (see [[Quality]]). The pin was chosen because 2.0.0rc5 silently streams zero funding updates from the catalog, while the rc6 develop wheels streamed all 3 in the verification run (the nightly passes the same characterization tests) and settled each at −5.00 USDT on a 1 BTC long at a 50,000 mark.

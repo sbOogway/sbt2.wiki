@@ -11,7 +11,8 @@ The **output sink** is an interface, called once at the end of the run: `write_e
 ## store
 
 A `ResultStore` **interface**, so the backend can be swapped without touching other code. It covers:
-- **sinks** for new runs; a sink's `finalize` computes the headline metrics and writes the run's **summary** last;
+- **sinks** for new runs, under a run_id the caller gives (`batch` picks a uuid7) or a fresh one; a sink's `finalize` computes the headline metrics and writes the run's **summary** last;
+- a run's **folder**, known before the run starts, so a failed run's error can name it;
 - **queries** (list, load a run's equity, fills, positions, carry ledger) and **delete**.
 
 **Default backend:**

@@ -53,12 +53,33 @@ The streaming **chunk size** is fixed per data type in the run settings (see bel
 
 ## batch
 
-1. **preflight** for every run, and a check that the **systemd user session** is there (see *Memory cap* below). Without one the batch is refused before any run starts.
-2. **Execute** each run in a **fresh process** (never a reused pool worker) under a hard memory cap. A fresh process is needed for the cap to apply, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. The child writes through a sink from the `ResultStore` straight into `runs/{run_id}/`.
+1. A check that the **systemd user session** is there (see *Memory cap* below), then **preflight** for every run. Without a session the batch is refused before anything is fetched.
+2. **Execute** each run in a **fresh process** (never a reused pool worker) under a hard memory cap. A fresh process is needed for the cap to apply, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. The parent picks each run's run_id (a uuid7), and the child opens its sink with it from the `ResultStore` and writes straight into `runs/{run_id}/`.
 3. **Finish.** The child's sink computes the headline metrics and writes the run's summary last (see [[Results]]); the run then shows in `sbt2 runs list`. The parent writes nothing to the store.
 4. **On any failure, the program crashes.** If a run fails for any reason (strategy error, data error, out of memory), `batch` stops the other runs and exits with the error, naming the failed run and its folder. No retries, no cleanup. A failed run has no summary, so it doesn't show up in `sbt2 runs list`; its partial folder stays on disk for inspection until you delete it.
 
 A batch is any list of run specs: parts, parameters, symbols, strategies or an optimiser's candidates. Runs execute in parallel, one fresh process each, at most **`memory.budget ÷ memory.per_run`** at a time. Each child writes only its own run folder.
+
+### Interface
+
+`batch(specs, setup, progress=None)` returns the run_ids in the order of `specs`. `BatchSetup` holds:
+
+| Field | What it is |
+|---|---|
+| `store` | The `ResultStore` each child opens its sink from. It must pickle. |
+| `sources` | The data source a venue profile names, by name, for pre-flight. |
+| `folders` | The `raw/` and `catalog/` folders pre-flight fetches into. |
+| `settings` | The `RunSettings` each child's `execute` gets. |
+| `launcher` | Starts each child (see below). |
+| `memory` | `Memory(budget, per_run)`, in bytes (see *Run settings*). |
+
+`progress` hears `planned(runs)` once and `finished(run_id)` as each run ends; `sbt2 run` shows it as a progress bar.
+
+**The child** is `python -m sbt2.run`. The parent writes two pickles to its stdin: its own `sys.path`, so the child imports the strategy the same way the parent did, then the order (run_id, resolved spec, known gaps, store, run settings). Nautilus's enums don't pickle, so sbt2 pickles them by name, and an asset profile as a lookup of its registered profile. The child inherits the parent's stdout and stderr, so its logs and nautilus's show up live; `--log-file` gets the parent's records only. On an error the child writes it to a file the parent reads, so the batch's error carries the child's own message.
+
+**The launcher** is an interface: `check()` before pre-flight, `start(run_id, command, memory_max)`, and `out_of_memory(run_id)` after a child fails. `SystemdScope` is the real one (see *Memory cap*). Tests use a plain subprocess with no cap, so the CLI and golden tests run in CI, where there is no systemd.
+
+**On a failure**, the other running children get SIGTERM, then SIGKILL after 5 s, and runs not yet started never start.
 
 ### Memory cap
 
@@ -91,8 +112,12 @@ So each run pays about 0.35 s and 200 MB before it starts, mostly for sbt2's own
 
 ### Run settings
 
-Machine settings that never change results, so they're not in the run spec: `memory.budget` (total for a batch), `memory.per_run` (the cgroup cap of each child) and the chunk size per data type. They have built-in defaults, overridable in `settings.toml` under the root (see [[Architecture]]).
+Machine settings that never change results, so they're not in the run spec: `memory.budget` (total for a batch), `memory.per_run` (the cgroup cap of each child) and the chunk size per data type. They have built-in defaults, overridable in `settings.toml` under the root (see [[Architecture]]), and for one invocation by `sbt2 run --memory-budget` and `--memory-per-run` (see [[CLI]]).
+
+- `memory.per_run` defaults to **4G**. The month of real data in [[Quality]] runs under it.
+- `memory.budget` defaults to **half the machine's memory**, and at least one run's. A budget below `memory.per_run` is refused.
+- Sizes use systemd's syntax: a whole number with an optional `K`, `M`, `G` or `T` (base 1024).
 
 ## Errors
 
-Typed errors: no systemd user session, missing data, instrument/asset-class mismatch, snapshot buffer overflow, liquidation without quotes (the pre-flight ones share `PreflightError`), test already seen, out of memory, strategy error, data error. On error `execute` stops and raises, and `batch` stops the whole program with that error. Nothing here prints; it logs.
+Typed errors: no systemd user session (`NoUserSessionError`), missing data, instrument/asset-class mismatch, snapshot buffer overflow, liquidation without quotes (the pre-flight ones share `PreflightError`), test already seen, strategy error, data error. On error `execute` stops and raises. `batch` stops the whole program with a `RunFailedError` that carries the failed run's `run_id` and `folder` and the child's error; out of memory is its subclass `OutOfMemoryError`, naming the cap. Nothing here prints; it logs.

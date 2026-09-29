@@ -66,6 +66,8 @@ Findings from these tests that the design depends on:
 
 They pin how `systemd-run --user --scope` caps a run's memory, which `batch` relies on (see *Memory cap* in [[Run]]). They live in `tests/characterization/systemd/` under the `characterization` and `systemd` markers. They're excluded by default and in CI, because they need `systemd-run` and a systemd user session, which the CI container has neither of: `uv run pytest -m systemd`.
 
+`tests/run/test_systemd_scope.py` runs `batch` itself on `SystemdScope`, under the `systemd` marker too: a run under its cap is stored, a run over it raises `OutOfMemoryError`, and its scope is reset. Its no-session test isn't marked, and runs in CI. Every other `batch`, CLI and golden test starts its children as plain subprocesses, without a cap.
+
 | Pinned behavior | Protects |
 |---|---|
 | A child over `MemoryMax` with `MemorySwapMax=0` is killed with SIGKILL (return code −9), and its scope's `Result` is `oom-kill` | The out-of-memory error in [[Run]] |
@@ -81,7 +83,7 @@ They live in `tests/golden/` under the `golden` pytest marker and run in CI with
 - **Data:** their own synthetic catalog (`golden_catalog.py`), separate from the one the `execute` tests use. One BTCUSDT perp over five days: a trade and a mark price every minute at the same price, zigzagging every 20h on a slow uptrend, and funding every 8h on the epoch-aligned boundaries, cycling through positive and negative rates.
 - **Candles:** the golden catalog also holds a flat 1-minute candle a minute at the trades' price, for `ma_cross_candles.toml`, the same spec with `bars = "candles"`. It settles the same funding; it fills at the last candle's close, and it enters an hour later, since the trades run gets a one-trade bar at the data start.
 - **Spec:** `ma_cross.toml` runs the toy moving-average crossover (`MovingAverageCross`, long/short, reversing on every cross; a test fixture, not shipped in the package) on the real `bybit_linear` venue profile. So a change to that profile's fees changes the golden numbers too.
-- **Run:** through `sbt2 run`, as a user would.
+- **Run:** through `sbt2 run`, as a user would, with each run in a plain child process instead of a systemd scope.
 - **Checked:** the summary's headline metrics, the carry ledger, the fills and the equity snapshots, against `ma_cross.json`. Strings (money, prices, timestamps) must match exactly and floats to a relative 1e-9. The test also requires at least one funding payment in the carry ledger.
 - **Updating:** after an intended change, `uv run pytest -m golden --update-golden` rewrites the JSON, and the diff shows what moved. A diff that isn't explained by the change is a bug.
 
