@@ -19,7 +19,8 @@ The base adds only what the rest of sbt2 needs:
 | `inputs(params)`: a classmethod returning nautilus `BarSpecification`s, e.g. `1-MINUTE-LAST` | [[Spec]] loads only the declared data |
 | Subscriptions: `on_start` subscribes to `BarType(instrument, spec, INTERNAL)` for every instrument × declared spec, or on a candle run to its composite form `…-INTERNAL@1-MINUTE-EXTERNAL`. Nautilus delivers either under the standard type, which `bar_types()` returns | bars are aggregated at run time from trades or 1-minute candles, and the strategy's code is the same for both |
 | `self.params`, `self.instrument_ids` | built from the run's config |
-| **Warm-up gate**: `submit_order` and `submit_order_list` drop orders while `self.warming_up`, i.e. before the part's start | nothing is traded before the part; the strategy's logic and indicators still run during warm-up |
+| **Warm-up gate**: `submit_order` and `submit_order_list` drop orders while `self.warming_up`, i.e. before the part's start; the drawdown guard closes the same gate once it trips | nothing is traded before the part; the strategy's logic and indicators still run during warm-up |
+| **Drawdown guard**: with a drawdown limit, each bar after warm-up first compares total equity with its peak, before the subclass's `on_bar` runs. Once equity is more than the limit below the peak, the base calls `market_exit()`, sets `self.drawdown_tripped_at` to the bar's time and closes the warm-up gate for the rest of the run | the one run-level guard nautilus v2 can't provide (see *Sizing and risk*) |
 
 ```python
 class Crossover(Strategy[CrossoverParams]):
@@ -34,14 +35,14 @@ class Crossover(Strategy[CrossoverParams]):
     def on_bar(self, bar): ...   # plain nautilus from here on
 ```
 
-A subclass that overrides `on_start` calls `super().on_start()`. `close_position` and `market_exit` bypass the gate, but nothing can be open during warm-up.
+A subclass that overrides `on_start` calls `super().on_start()`. A subclass's `on_bar` needs no `super()` call: the base wraps it so the drawdown guard runs first. `close_position` and `market_exit` bypass the gate, which is how the guard's own exit gets through; nothing can be open during warm-up.
 
 ## Configuration
 
-nautilus builds the strategy from its import path. [[Spec]] and [[Run]] call `importable_config(StrategyRun(strategy, instruments, params, trade_start, aggregated_from))`, which returns an `ImportableStrategyConfig`. `aggregated_from` is `"1-MINUTE-EXTERNAL"` on a candle run and `None` on a trades run.
+nautilus builds the strategy from its import path. [[Spec]] and [[Run]] call `importable_config(StrategyRun(strategy, instruments, params, trade_start, aggregated_from, drawdown_limit))`, which returns an `ImportableStrategyConfig`. `aggregated_from` is `"1-MINUTE-EXTERNAL"` on a candle run and `None` on a trades run. `drawdown_limit` is the spec's `risk.drawdown_limit` as a `Decimal`, or `None` without one.
 
 Nautilus v2 passes that config through JSON primitives: a `Decimal` or `datetime` arrives as a string. So:
-- the strategy receives a primitive `RunConfig`, with `trade_start` as an ISO string;
+- the strategy receives a primitive `RunConfig`, with `trade_start` as an ISO string and `drawdown_limit` as a decimal string;
 - `resolve_params` converts decimals from strings or numbers, and floats from ints.
 
 Nautilus's own `StrategyConfig` can't carry the extra fields: it silently drops unknown fields, and a subclass that adds fields fails when nautilus builds it.
@@ -52,7 +53,11 @@ Nautilus's own `StrategyConfig` can't carry the extra fields: it silently drops 
 
 - **Sizing:** the strategy sizes its own orders with nautilus: `FixedRiskSizer`, `self.portfolio` (equity, `net_exposure`) and indicators such as ATR. sbt2 has no sizing helpers.
 - **Risk** is nautilus's `RiskEngine`, configured per run by the spec's `risk` key with nautilus's own field names: `max_notional_per_order`, `max_order_submit_rate` and `max_order_modify_rate`.
-- The one custom guard is a **drawdown limit**, also under `risk`. Nautilus v2 has no Python API to switch its trading state, so the guard lives in the base: when equity falls that far below its peak, the base calls `market_exit()` and its order gate (the one that drops orders during warm-up) drops every new order for the rest of the run. The trip is recorded in the run's results.
+- The one custom guard is a **drawdown limit**, `risk.drawdown_limit`, a fraction of peak equity between 0 and 1. Nautilus v2 has no Python API to switch its trading state, so the guard lives in the base:
+  - It is measured **on each bar**, before the subclass's `on_bar` runs, on **total equity**: the account balance plus unrealized PnL at the valuation price (the equity the equity table holds), in the instrument's settlement currency.
+  - The peak is tracked from the part's start; warm-up doesn't count.
+  - When equity falls more than the limit below its peak, the base calls `market_exit()` and its order gate (the one that drops orders during warm-up) drops every new order, `submit_order` and `submit_order_list` alike, for the rest of the run.
+  - The trip's time is kept in `self.drawdown_tripped_at` and stored as `drawdown_tripped_at` in the run's summary (see [[Results]]).
 - There are no exposure caps: `max_notional_per_order` bounds each order, and a strategy reads `self.portfolio.net_exposure` itself.
 - **Per-trade stops** are real resting nautilus brackets (`OrderFactory.bracket`), never emulated at the bar close. How the simulated venue handles them is pinned on both feeds by `test_brackets.py` (see [[Quality]]):
   - The exits rest once the entry fills. The first bar or trade that reaches an exit fills it, and the other exit is cancelled (OCO).

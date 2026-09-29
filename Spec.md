@@ -23,12 +23,15 @@ A run spec is **the complete description of one backtest: everything needed to r
 | Equity sampling | `equity_interval = "1h"` (default) |
 | Liquidation | `liquidation = true` or `false`; overrides the venue profile's `liquidation_enabled` |
 | What bars are built from | `bars = "trades"` (default) or `"candles"` |
+| Risk | `risk = { max_notional_per_order = { "BTCUSDT-LINEAR.BYBIT" = 50000 }, max_order_submit_rate = "100/00:00:01", drawdown_limit = 0.2 }` (optional) |
 
 - It contains no results, output paths, report options or storage locations. Anything that doesn't change the backtest stays out, so it can't change the hash. The **benchmark** is therefore not in the run spec: it's strategy metadata, overridable when generating a report (see [[Results]]).
 - The equity interval *is* in the run spec, because it changes the output.
 - `liquidation` is a venue argument, so it's hashed. Pre-flight refuses `liquidation = true` on a run that streams no quotes (see [[Run]]).
 - `bars` names a **bar source**: a `BarSource` subclass that gives the data types the declared bars are built from and `aggregated_from`, the external bars they aggregate from (`None` for ticks). `TradeBars` (`"trades"`) and `CandleBars` (`"candles"`) are the built-in ones, in one registry in `spec/bars`, so a new source is one class and one registry entry. An unknown name fails with `UnknownBarSourceError` listing the known ones.
 - `bars` changes the streamed data types, so it changes the hash. With `"candles"`, only time bars of whole minutes on `LAST` prices can be built; any other declared bar (sub-minute, tick, volume or value bars, `BID` / `ASK` / `MID`) fails resolving with `CandleBarError`.
+- `risk` holds nautilus's `RiskEngineConfig` fields under their own names, `max_notional_per_order` (a table keyed by instrument id), `max_order_submit_rate` and `max_order_modify_rate`, plus `drawdown_limit`, a fraction of peak equity strictly between 0 and 1 that the strategy base enforces (see [[Strategy]]). Any other key fails with `UnknownRiskKeyError` listing the valid ones; a limit outside (0, 1) fails with `DrawdownLimitError`.
+- `risk` is hashed **only when set**: a run spec without it hashes exactly as it did before `risk` existed.
 - The **seed** has a fixed default, so random fill models stay reproducible. It goes into the fill model's `random_seed`, the only place nautilus takes one; without a fill model it changes nothing, not even the hash.
 
 ## Spec files and batches
@@ -67,7 +70,7 @@ Resolving replaces every name with its contents, using nautilus's own argument n
 - declared inputs → one `BacktestDataConfig` per data type: bars → trades, or with `bars = "candles"` → `Bar` with each instrument's 1-minute candle bar type in `bar_types`. The strategy base subscribes to the bar type built from each declared `BarSpecification` (see [[Strategy]]);
 - equity interval → `PortfolioConfig.snapshot_interval_ms`, with `use_mark_prices` from the asset class (the asset profile's `portfolio_config`);
 - parameters → defaults filled in and validated against the strategy by the strategy API's `resolve_params`, then placed in the strategy's `ImportableStrategyConfig`;
-- `risk` → nautilus's `RiskEngineConfig` fields as they are, plus the drawdown limit the strategy base enforces (see [[Strategy]]).
+- `risk` → its nautilus fields become the engine's `RiskEngineConfig` as they are; `drawdown_limit` goes to the strategy as `StrategyRun.drawdown_limit`, never to the risk engine (see [[Strategy]]). Both appear under `risk` in the hashed document, which has no `risk` key when neither is set.
 
 Spec imports the strategy here **for metadata only** (parameter schema, defaults, warm-up). The **resolved** run spec is hashed, so the same hash always means the same backtest, even if a venue profile changes.
 
@@ -130,4 +133,4 @@ Splits are `Splitter` objects, part of the run spec, not named in config. Every 
 
 ## Errors
 
-Typed errors, all subclasses of `SpecError` (a `ValueError`): unknown spec key (listing the valid ones), unknown `bars` value (`UnknownBarSourceError`), a declared bar candles can't build (`CandleBarError`), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind (a split table whose keys fit no splitter, such as fractions mixed with dates or half of either, `UnknownSplitError`), missing split, unknown part, two runs of a spec file that resolve to the same backtest (`DuplicateRunError`), an empty list (`EmptyListError`), unknown venue profile, venue profile without a `source`, fractions that aren't positive, add up to 1 or more, or leave a part empty once rounded, dates outside the period or out of order, instrument on another venue.
+Typed errors, all subclasses of `SpecError` (a `ValueError`): unknown spec key (listing the valid ones), unknown `risk` key (`UnknownRiskKeyError`, listing the valid ones), a drawdown limit outside (0, 1) (`DrawdownLimitError`), unknown `bars` value (`UnknownBarSourceError`), a declared bar candles can't build (`CandleBarError`), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind (a split table whose keys fit no splitter, such as fractions mixed with dates or half of either, `UnknownSplitError`), missing split, unknown part, two runs of a spec file that resolve to the same backtest (`DuplicateRunError`), an empty list (`EmptyListError`), unknown venue profile, venue profile without a `source`, fractions that aren't positive, add up to 1 or more, or leave a part empty once rounded, dates outside the period or out of order, instrument on another venue.

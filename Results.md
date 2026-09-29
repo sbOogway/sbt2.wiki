@@ -6,7 +6,7 @@
 
 **RunOutput**: equity series (nautilus's portfolio snapshots), fills, positions, the carry ledger (nautilus's funding adjustments), optionally orders, the run status and the resolved spec. Every table comes from nautilus; sbt2 computes none of them.
 
-The **output sink** is an interface, called once at the end of the run: `write_equity`, `write_carry`, `write_reports` with nautilus's own fills, positions, account and (optionally) orders reports, then `finalize`. `run.execute` writes to it and never knows where the data goes. The fill and position tables keep nautilus's report columns; sbt2 doesn't define its own. The store hands out a sink for each run; the default one writes parquet straight into the run's folder.
+The **output sink** is an interface, called once at the end of the run: `write_equity`, `write_carry`, `write_reports` with nautilus's own fills, positions, account and (optionally) orders reports, `write_drawdown_trip` with the time the strategy's drawdown guard tripped (only if it did), then `finalize`. `run.execute` writes to it and never knows where the data goes. The fill and position tables keep nautilus's report columns; sbt2 doesn't define its own. The store hands out a sink for each run; the default one writes parquet straight into the run's folder.
 
 ## store
 
@@ -18,8 +18,8 @@ A `ResultStore` **interface**, so the backend can be swapped without touching ot
 **Default backend:**
 - `results/runs/{run_id}/` under the root as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a one-row `summary.parquet`.
 - A run's folder and its resolved spec are written when it starts; the backtest then writes directly into it. There is no staging area.
-- The summary holds the run_id, spec hash, strategy and its lineage, parameters, universe, split (its document as canonical JSON, as hashed) and part, the part's dates, the settlement currency, the known-gap days the run skipped (`known_gaps`, one `"instrument data-type day"` string each), the contamination mark, and headline metrics. It is written **last**, so only a finished run has one.
-- The **index** is a DuckDB **view** over `runs/*/summary.parquet`, not a table, queried in memory and returned as a DataFrame; DuckDB stays out of the store interface. Nothing writes to it: there's no single-writer rule, no parent-side index step, and nothing to keep in sync. Deleting a run means removing its folder.
+- The summary holds the run_id, spec hash, strategy and its lineage, parameters, universe, split (its document as canonical JSON, as hashed) and part, the part's dates, the settlement currency, the known-gap days the run skipped (`known_gaps`, one `"instrument data-type day"` string each), the contamination mark, the headline metrics, and `drawdown_tripped_at`, the UTC time the drawdown guard stopped trading (null when it never tripped). It is written **last**, so only a finished run has one.
+- The **index** is a DuckDB **view** over `runs/*/summary.parquet`, not a table, queried in memory and returned as a DataFrame; DuckDB stays out of the store interface. Nothing writes to it: there's no single-writer rule, no parent-side index step, and nothing to keep in sync. Deleting a run means removing its folder. Summaries are read by column name, so one written before a column existed still lists, with that column null.
 - **Every run is kept**, optimiser candidates included, so any result can be looked up later.
 
 Rules:
