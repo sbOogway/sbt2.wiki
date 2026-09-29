@@ -106,18 +106,18 @@ Rules carried over from v1's mistakes:
 
 A split divides a run spec's `period` into three **parts**, in time order: **train**, where the optimiser tunes; **validation**, where it ranks candidates and where you check what was tuned, as often as you like; and **test**, the final answer, which is locked (see [[Run]]). A run covers one part. A spec file or `backtest` call without `part` expands into a train and a validation run; test must be asked for.
 
-Splits are `Splitter` objects, part of the run spec, not named in config. `Split` is the first:
+Splits are `Splitter` objects, part of the run spec, not named in config. Every run spec has one: a run over the whole period would cover the test dates without passing the test lock. A `Splitter` gives the parts of a period (`parts(period)`) and describes itself as plain data (`document()`, its `kind` and arguments), which is what is hashed. `Split` is the first:
 
 | Form | Parts |
 |---|---|
 | `Split(validation=0.2, test=0.2)` (spec file: `split = { validation = 0.2, test = 0.2 }`) | test is the last 20% of the period, validation the 20% before it, train the rest; each boundary rounded to a whole UTC day |
-| `Split(validation_start="2023-01-01", test_start="2024-01-01")` (spec file: `split = { validation_start = 2023-01-01, test_start = 2024-01-01 }`) | the same by date |
+| `Split(validation_start="2023-01-01", test_start="2024-01-01")` (spec file: `split = { validation_start = 2023-01-01, test_start = 2024-01-01 }`) | the same by date; each date is floored to its UTC day |
 
 - Resolving turns the split into the part's **dates**, and the dates are hashed. A fraction of an explicit `period` never moves when more data arrives; v1's fraction of the *loaded data* did.
-- **UTC, half-open `[start, end)`.** Each part starts where the one before it ends: there is no embargo.
+- **UTC, half-open `[start, end)`.** Each part starts where the one before it ends: there is no embargo. Only the boundaries between parts are rounded; the period's own ends are kept.
 - **Each part is run separately.** Each starts flat with fresh capital. Metrics cover only the part's own dates.
 - Warm-up may read data from before the part (validation's warm-up reads the end of train). That's not leakage: nothing is traded, fitted or measured on it.
 
 ## Errors
 
-Typed errors: unknown spec key (listing the valid ones), unknown `bars` value (`UnknownBarSourceError`), a declared bar candles can't build (`CandleBarError`), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind or venue profile, venue profile without a `source`, fractions that aren't positive or add up to 1 or more, dates outside the period or out of order, fractions mixed with dates, instrument on another venue.
+Typed errors: unknown spec key (listing the valid ones), unknown `bars` value (`UnknownBarSourceError`), a declared bar candles can't build (`CandleBarError`), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind (a split table whose keys fit no splitter), missing split, unknown part, unknown venue profile, venue profile without a `source`, fractions that aren't positive, add up to 1 or more, or leave a part empty once rounded, dates outside the period or out of order, fractions mixed with dates, instrument on another venue.
