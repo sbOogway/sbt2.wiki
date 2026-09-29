@@ -9,6 +9,7 @@
 - [[Deferred]]
 - [[Quality]]
 - [[Lessons from v1]]
+- [[References]]
 
 **Plug-ins**
 - [[Data sources]]

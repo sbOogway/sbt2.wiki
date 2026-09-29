@@ -5,7 +5,7 @@ Parked on purpose. Not forgotten.
 | Item | Notes |
 |---|---|
 | Delisted symbols / point-in-time universes | Needed to remove survivorship bias in cross-sectional strategies. Until then, cross-sectional runs carry a warning. |
-| Walk-forward | Planned for M10. How it relates to train / validation / test is decided when M10 starts. |
+| Walk-forward | Planned for M10. How it relates to train / validation / test is decided when M10 starts. Its report adds a heatmap of the out-of-sample score per window (see [[Results]]). |
 | Multi-strategy accounts | Several strategies sharing one account. |
 | More asset classes and data sources | Added as plug-ins; see [[Asset classes]] and [[Data sources]]. |
 | systemd in CI | The CI image has no `systemd-run` and no user session, so the `systemd` tests run only locally (see [[Quality]]). Running them in CI needs an image that boots systemd and an agent that starts containers with a writable cgroup (`podman run --systemd=always`). |

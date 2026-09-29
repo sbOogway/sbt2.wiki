@@ -70,9 +70,10 @@ Either way the split resolves to dates, and the dates are hashed. There is no em
 ## Optimisation
 
 - The **search space** is declared on the `Params` fields with `Annotated[..., Range(...)]`, so the strategy file is self-contained. Lists in a spec file override it.
-- The **optimiser** is pluggable. Grid search is built in; others (e.g. Optuna) plug in through the same interface.
+- The **optimiser** is pluggable. Grid search is built in; others plug in through the same interface. The interface is ask-and-tell: the optimiser proposes a batch of candidates, `run.batch` runs them in parallel, and their scores are told back. That is the shape of Optuna's ask-and-tell API, so an Optuna sampler (TPE and the rest) plugs in without sbt2 depending on Optuna ([Optuna ask-and-tell](https://optuna.readthedocs.io/en/stable/tutorial/20_recipes/009_ask_and_tell.html); [Akiba et al. 2019](https://arxiv.org/abs/1907.10902); see [[References]]).
 - The **objective** is a named sbt2 metric (`"sharpe"`) or any `Callable[[RunResult], float]`.
 - The optimiser **tunes on train and ranks on validation**: every candidate runs on both, the objective is scored on validation, and train scores are shown next to it to expose overfitting. Every candidate is a stored run. The optimiser never touches test.
+- **Overfitting statistics** come with every optimisation: the **deflated Sharpe ratio** of the best candidate, and the **probability of backtest overfitting** of the search. The deflated Sharpe ratio discounts the best validation Sharpe for how many candidates were tried; because every run is stored, the count is the lineage's real number of validation runs, not a guess ([Bailey & López de Prado 2014](https://papers.ssrn.com/abstract=2460551)). The probability of backtest overfitting is estimated by combinatorially symmetric cross-validation over the candidates' train and validation returns: how often the in-sample winner ranks below the median out of sample ([Bailey, Borwein, López de Prado & Zhu 2017](https://papers.ssrn.com/abstract=2326253)). Details on [[Results]].
 
 ## The test lock
 
@@ -115,6 +116,6 @@ The engine milestones (M2–M7) come first; the library ones follow.
 | Milestone | Delivers |
 |---|---|
 | M8: Installable library | the root and packaged config, no top-level `strategies` package in the wheel, the `backtest()` API with `Report`, automatic data |
-| M9: Optimisation and the test lock | `Range` on `Params`, the optimiser interface with grid search, objectives, the lock |
-| M10: Walk-forward and plug-ins | walk-forward (its design is [[Deferred]] until then), entry-point plug-ins for sources and venue profiles |
+| M9: Optimisation and the test lock | `Range` on `Params`, the ask-and-tell optimiser interface with grid search, objectives, the deflated Sharpe ratio and the probability of backtest overfitting, the lock |
+| M10: Walk-forward and plug-ins | walk-forward (its design is [[Deferred]] until then) with a window-by-window heatmap, entry-point plug-ins for sources and venue profiles |
 | M11: PyPI release | stable nautilus from PyPI, the tag-driven release pipeline |

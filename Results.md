@@ -44,6 +44,17 @@ Rules:
 | Costs | gross PnL → fees → carry (from the carry ledger) → net PnL |
 | Exposure | gross and net leverage over time, time in market |
 | Per instrument | the same numbers, split by symbol |
+| Overfitting | probabilistic Sharpe ratio of a run; for an optimisation, the deflated Sharpe ratio of the best candidate and the probability of backtest overfitting (below) |
+
+### Overfitting statistics
+
+An optimiser picks the best of many candidates, so the winner's Sharpe is inflated by the search itself. Three formulas from the literature measure that; sbt2 writes them itself (see [[Decisions]]).
+
+- **Probabilistic Sharpe ratio (PSR):** the probability that a run's true Sharpe is above a threshold (0 by default), given its length and the skew and kurtosis of its returns ([Bailey & López de Prado 2012](https://papers.ssrn.com/abstract=1821643)).
+- **Deflated Sharpe ratio (DSR):** the PSR of the best candidate against the Sharpe the best of N trials would reach by luck alone ([Bailey & López de Prado 2014](https://papers.ssrn.com/abstract=2460551)). N and the variance of the trials' Sharpe ratios come from **every validation run of the lineage** in the results store, not only the current search, so earlier searches count too. A test run reports the DSR with its lineage's trial count at the time it ran.
+- **Probability of backtest overfitting (PBO):** estimated by combinatorially symmetric cross-validation (CSCV) over the candidates' returns on train and validation, split into an even number of blocks: the share of in-sample/out-of-sample combinations in which the in-sample winner ranks below the out-of-sample median ([Bailey, Borwein, López de Prado & Zhu 2017](https://papers.ssrn.com/abstract=2326253)). Test is never used.
+
+They are pure formulas like the rest: returns and trial Sharpe ratios in, numbers out. The optimisation's `Report` and the `sbt2 run` summary table show the DSR and PBO next to `best_params`.
 
 **Headline metrics** (stored in the summary): net return, annualized return, Sharpe, max drawdown, trade count, total fees, total carry.
 
@@ -56,6 +67,7 @@ Tearsheets and comparisons are generated **on demand**, never automatically afte
 
 - **Single run:** nautilus's own tearsheet, built offline from the stored run with `create_tearsheet_from_stats` (plotly HTML): equity, drawdown, monthly returns heatmap, returns distribution, rolling Sharpe, yearly returns and the stats table, with the benchmark overlaid when one is set. It is QuantStats-like, so no QuantStats dependency. sbt2 adds only its own panels through `register_chart`: the cost waterfall (gross → fees → carry → net) and per-instrument breakdowns.
 - **Comparisons:** train vs validation vs test with the degradation stated plainly, and batch tables across parameters, symbols or strategies.
+- **Walk-forward heatmap:** candidates or parameter sets against windows, each cell the out-of-sample score, so a result that holds in one window only stands out ([nieledran/backtesting-engine](https://github.com/nieledran/backtesting-engine)'s `wfo-batch` verdict heatmap). Arrives with walk-forward in M10 (see [[Deferred]]).
 
 ### Benchmarks
 

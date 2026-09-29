@@ -15,6 +15,11 @@ Terms used across this wiki, grouped by topic.
 | **Splitter** | The abstract base class that divides a backtest's period into parts; `FractionSplit` and `DateSplit` are the built-in ones. See [[Library]]. |
 | **Test lock** | A test run is refused when its lineage already ran on overlapping test dates, unless overridden. See [[Run]]. |
 | **Lineage** | All versions of one strategy class, keyed by its qualified name. |
+| **Trial** | One candidate an optimiser tried, counted per lineage from the stored validation runs. The deflated Sharpe ratio corrects for the number of trials. |
+| **Probabilistic Sharpe ratio (PSR)** | The probability that a run's true Sharpe is above a threshold, given its length, skew and kurtosis. See [[Results]]. |
+| **Deflated Sharpe ratio (DSR)** | The PSR of the best of N trials, measured against the Sharpe that N tries would reach by luck. See [[Results]]. |
+| **Probability of backtest overfitting (PBO)** | How often an optimiser's in-sample winner ranks below the median out of sample, estimated by CSCV. See [[Results]]. |
+| **CSCV** | Combinatorially symmetric cross-validation: split the returns into blocks and try every even split into in-sample and out-of-sample halves. |
 | **Contaminated** | Marks a test result that overrode the lock: its lineage had already run on those dates. |
 | **Survivorship bias** | Testing only on instruments that still exist today, silently skipping the ones that died or were delisted. It inflates cross-sectional results. |
 | **Point-in-time universe** | The set of instruments that actually existed at each moment in history. Removes survivorship bias. [[Deferred]]. |
