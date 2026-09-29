@@ -78,7 +78,7 @@ What `systemd-run` does, pinned in [[Quality]]:
 - **A killed scope stays loaded** as a failed unit until `systemctl --user reset-failed sbt2-{run_id}.scope`. `batch` reads `Result` first, then resets it.
 - **Without a user session bus** (no `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR`, as in CI and most containers), `systemd-run --user` exits 1 and never starts the child. That is why `batch` checks for the session up front. There is no fallback: an address-space rlimit counts virtual memory, and an empty nautilus engine reserves 2.6 GB of it for 196 MB resident, so it can't serve as a cap.
 
-**Cost of a fresh process**, measured with `scripts/measure-fresh-process.py` on a 20-core machine (median of 10):
+**Cost of a fresh process**, measured once on a 20-core machine by timing each step in a new process (median of 10):
 
 | Fresh process | Wall time | Peak RSS |
 |---|---|---|
