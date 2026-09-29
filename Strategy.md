@@ -20,7 +20,7 @@ The base adds only what the rest of sbt2 needs:
 | Subscriptions: `on_start` subscribes to `BarType(instrument, spec, INTERNAL)` for every instrument × declared spec, or on a candle run to its composite form `…-INTERNAL@1-MINUTE-EXTERNAL`. Nautilus delivers either under the standard type, which `bar_types()` returns | bars are aggregated at run time from trades or 1-minute candles, and the strategy's code is the same for both |
 | `self.params`, `self.instrument_ids` | built from the run's config |
 | **Warm-up gate**: `submit_order` and `submit_order_list` drop orders while `self.warming_up`, i.e. before the part's start; the drawdown guard closes the same gate once it trips | nothing is traded before the part; the strategy's logic and indicators still run during warm-up |
-| **Drawdown guard**: with a drawdown limit, each bar after warm-up first compares total equity with its peak, before the subclass's `on_bar` runs. Once equity is more than the limit below the peak, the base calls `market_exit()`, sets `self.drawdown_tripped_at` to the bar's time and closes the warm-up gate for the rest of the run | the one run-level guard nautilus v2 can't provide (see *Sizing and risk*) |
+| **Drawdown guard**: with a drawdown limit, each bar after warm-up first compares total equity with its peak, before the subclass's `on_bar` runs. Once equity is the limit or more below the peak, the base calls `market_exit()`, sets `self.drawdown_tripped_at` to the bar's time and closes the warm-up gate for the rest of the run | the one run-level guard nautilus v2 can't provide (see *Sizing and risk*) |
 
 ```python
 class Crossover(Strategy[CrossoverParams]):
@@ -56,7 +56,7 @@ Nautilus's own `StrategyConfig` can't carry the extra fields: it silently drops 
 - The one custom guard is a **drawdown limit**, `risk.drawdown_limit`, a fraction of peak equity between 0 and 1. Nautilus v2 has no Python API to switch its trading state, so the guard lives in the base:
   - It is measured **on each bar**, before the subclass's `on_bar` runs, on **total equity**: the account balance plus unrealized PnL at the valuation price (the equity the equity table holds), in the instrument's settlement currency.
   - The peak is tracked from the part's start; warm-up doesn't count.
-  - When equity falls more than the limit below its peak, the base calls `market_exit()` and its order gate (the one that drops orders during warm-up) drops every new order, `submit_order` and `submit_order_list` alike, for the rest of the run.
+  - When equity falls the limit or more below its peak, the base calls `market_exit()` and its order gate (the one that drops orders during warm-up) drops every new order, `submit_order` and `submit_order_list` alike, for the rest of the run.
   - The trip's time is kept in `self.drawdown_tripped_at` and stored as `drawdown_tripped_at` in the run's summary (see [[Results]]).
 - There are no exposure caps: `max_notional_per_order` bounds each order, and a strategy reads `self.portfolio.net_exposure` itself.
 - **Per-trade stops** are real resting nautilus brackets (`OrderFactory.bracket`), never emulated at the bar close. How the simulated venue handles them is pinned on both feeds by `test_brackets.py` (see [[Quality]]):

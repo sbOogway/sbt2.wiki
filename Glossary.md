@@ -62,7 +62,7 @@ Terms used across this wiki, grouped by topic.
 | **Strategy base** | `sbt2.strategy.Strategy`: a thin subclass of nautilus's `Strategy` that every strategy extends. It adds parameters, warm-up and inputs readable without running, bar subscriptions and the warm-up gate. See [[Strategy]]. |
 | **Warm-up gate** | The base drops orders submitted before the part's start, so a strategy's logic and indicators warm up without trading. The drawdown guard closes the same gate once it trips. |
 | **Engine** | `run.execute`: runs one backtest in the current process. A function in [[Run]], not a module. |
-| **Drawdown guard** | The spec's per-run `risk.drawdown_limit`, a fraction of peak equity. On each bar after warm-up, the strategy base compares total equity with its peak; when it falls more than the limit below, the base exits every position and drops all further orders. The trip time is the summary's `drawdown_tripped_at`. Order limits are nautilus's `RiskEngine`. |
+| **Drawdown guard** | The spec's per-run `risk.drawdown_limit`, a fraction of peak equity. On each bar after warm-up, the strategy base compares total equity with its peak; when it falls the limit or more below, the base exits every position and drops all further orders. The trip time is the summary's `drawdown_tripped_at`. Order limits are nautilus's `RiskEngine`. |
 | **Bracket** | A nautilus order list: an entry plus linked stop-loss and take-profit orders; when one exit fills, the other is cancelled. |
 | **Market making** | Earning the spread by keeping buy and sell quotes in the book. |
 | **Market-neutral** | A strategy whose returns don't depend on the market's overall direction, e.g. long one asset and short another. |
