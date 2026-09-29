@@ -2,7 +2,7 @@
 
 **Raw files and the catalog.** One pipeline, grouped by stage: `sources` (the source adapters, see [[Data sources]]), `download` (network → raw files), `ingest` (raw files → catalog) and `catalog` (the catalog's reader, and the writer only `ingest` uses). `download` and `ingest` never import each other.
 
-Both take a request built on one **`DayRange`**: symbols over an inclusive range of UTC days, and the data types by nautilus type name (empty means every type the source serves). `DayRange.plan(source)` yields each (symbol, data type, day) the source should have, skipping its known gaps, and both stages walk that plan. `DownloadRequest` adds the instrument snapshot's date, `IngestRequest` the re-ingest switch. Both return a `Report` of their per-file or per-day results, in plan order, filtered by outcome with `having`.
+Both take a request built on one **`DayRange`**: symbols over an inclusive range of UTC days, and the data types by nautilus type name (empty means every type the source serves). `DayRange.plan(source)` yields each (symbol, data type, day) the source should have, skipping its known gaps, and both stages walk that plan. `DownloadRequest` adds the instrument snapshot's date, `IngestRequest` the re-ingest switch. Both return a `Tally` of their per-file or per-day results, in plan order, filtered by outcome with `having`.
 
 ## download
 
