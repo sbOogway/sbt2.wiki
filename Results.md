@@ -34,7 +34,7 @@ Rules:
 
 - Built on **mark-to-market equity** from nautilus's portfolio snapshots, forward-filled onto the run's equity grid, never realized PnL alone.
 - Computed over the **part's dates only**. Warm-up is excluded.
-- **Annualization comes from the asset class's calendar**, passed explicitly as `period` to every nautilus statistic and the tearsheet: nautilus defaults to 252 days (`TRADING_DAYS_PER_YEAR = 252` in its tearsheet).
+- **Annualization comes from the asset class's calendar**, passed explicitly as `period` to every nautilus statistic, which defaults to 252 days. The tearsheet takes no `period`: its statistics come already annualized from `full_metrics`, and its one annualized panel, the rolling Sharpe, is replaced by sbt2's (see [report](#report)).
 - Nautilus's `PortfolioAnalyzer` and its statistic classes are the formulas wherever nautilus has one, fed with our mark-to-market returns (`add_return`) instead of its defaults (252-day annualization, realized-PnL returns). sbt2 writes a formula only where nautilus has none, or has one it can't feed from a stored run: the cost waterfall, exposure, holding time, turnover, the realized-PnL profit factor, the long ratio and the probabilistic Sharpe ratio.
 
 | Group | Metrics |
@@ -86,7 +86,12 @@ They are pure formulas like the rest: returns and trial Sharpe ratios in, number
 
 Tearsheets and comparisons are generated **on demand**, never automatically after every run.
 
-- **Single run:** nautilus's own tearsheet, built offline from the stored run with `create_tearsheet_from_stats` (plotly HTML): equity, drawdown, monthly returns heatmap, returns distribution, rolling Sharpe, yearly returns and the stats table, with the benchmark overlaid when one is set. It is QuantStats-like, so no QuantStats dependency. sbt2 adds only its own panels through `register_chart`: the cost waterfall (gross → fees → carry → net) and per-instrument breakdowns.
+- **Single run:** `tearsheet(run, path, benchmark=None)` writes nautilus's own tearsheet of a `PricedRun`, built offline with `create_tearsheet_from_stats`, in the format `path`'s extension names (HTML, or a static image through Kaleido, which needs Chrome). It is QuantStats-like, so no QuantStats dependency; plotly comes with `nautilus-trader[visualization]`.
+  - **Returns:** the run's equity-grid returns compounded to one per UTC day, as `benchmark_statistics` does, since nautilus's panels assume daily rows. A grid return is counted in the day its step ends, so a part ending at midnight gets a last day of one step.
+  - **Stats table:** `full_metrics`'s three dicts under nautilus's names; the benchmark-relative statistics join the returns section and the probabilistic Sharpe ratio the general one.
+  - **Panels:** nautilus's equity (with the benchmark overlaid under its class name when one is given), drawdown, monthly returns heatmap, returns distribution and yearly returns; then sbt2's own: the rolling Sharpe over 60 daily returns annualized by `sqrt(days_per_year)`, the cost waterfall (gross → fees → carry → net) and a per-instrument breakdown table, one row per traded instrument with its net PnL, fees, carry, turnover, time in market, fill count and win rate. The grid is five rows of two.
+  - **Custom panels** go in through `register_tearsheet_chart` and are placed with `TearsheetCustomChart`, whose `args` reach the renderer; `register_chart` registers only standalone figures, which the tearsheet rejects. The rolling Sharpe is sbt2's because `create_tearsheet_from_stats` takes no `period` and nautilus's panel hardcodes `TRADING_DAYS_PER_YEAR = 252`.
+  - Resolving the strategy's default benchmark is `sbt2 report`'s job; `tearsheet` overlays only the one it is given.
 - **Comparisons**, built from the index, since nautilus has none across runs:
   - `compare_parts(store, run_id)`: the summaries of the runs sharing the run's strategy, parameters, instruments and split, one per part, indexed by part in split order. A rerun part shows its latest run; a part never run is absent.
   - `degradation(parts)`: one row per headline metric, one column per compared part, then the change from train to validation and from validation to test, as a difference and as a percentage of the earlier part. The percentage is left empty when that base is zero or negative, where it would mislead; a change needs both of its parts.

@@ -26,7 +26,7 @@ explicit = true
 nautilus-trader = { index = "nautech" }
 ```
 
-with `"nautilus_trader==2.0.0rc6.dev20260927"` in the dependencies. CI installs from the lockfile. Nautilus is never built from source here: it needs more memory than the local machine has.
+with `"nautilus-trader[visualization]==2.0.0rc6.dev20260927"` in the dependencies; the `visualization` extra brings plotly, which the tearsheet needs. CI installs from the lockfile. Nautilus is never built from source here: it needs more memory than the local machine has.
 
 **Retention on Nautech's index** (nautilus README, "Retention policies"):
 - `develop` wheels (`.devYYYYMMDD+run`, a CI run number) keep **only the most recent build**, so the next merged commit deletes them. **Never pin one.** The earlier pin `2.0.0rc6.dev20260927+18861` was one, and CI got a 404 the next day.
