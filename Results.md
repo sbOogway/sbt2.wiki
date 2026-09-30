@@ -35,7 +35,7 @@ Rules:
 - Built on **mark-to-market equity** from nautilus's portfolio snapshots, forward-filled onto the run's equity grid, never realized PnL alone.
 - Computed over the **part's dates only**. Warm-up is excluded.
 - **Annualization comes from the asset class's calendar**, passed explicitly as `period` to every nautilus statistic and the tearsheet: nautilus defaults to 252 days (`TRADING_DAYS_PER_YEAR = 252` in its tearsheet).
-- Nautilus's `PortfolioAnalyzer` and its statistic classes are the formulas wherever nautilus has one, fed with our mark-to-market returns (`add_return`) instead of its defaults (252-day annualization, realized-PnL returns). sbt2 writes a formula only where nautilus has none: the cost waterfall, exposure and per-instrument splits.
+- Nautilus's `PortfolioAnalyzer` and its statistic classes are the formulas wherever nautilus has one, fed with our mark-to-market returns (`add_return`) instead of its defaults (252-day annualization, realized-PnL returns). sbt2 writes a formula only where nautilus has none, or has one it can't feed from a stored run: the cost waterfall, exposure, the realized-PnL profit factor, the long ratio and the probabilistic Sharpe ratio.
 
 | Group | Metrics |
 |---|---|
@@ -46,11 +46,21 @@ Rules:
 | Per instrument | the same numbers, split by symbol |
 | Overfitting | probabilistic Sharpe ratio of a run; for an optimisation, the deflated Sharpe ratio of the best candidate and the probability of backtest overfitting (below) |
 
+### Full metrics
+
+`full_metrics(run, segment)` computes a run's full set from its stored tables (equity, fills, carry ledger and positions), on demand; nothing of it is stored. It returns nautilus's three statistics dicts under nautilus's own names (e.g. `Sharpe Ratio (365 days)`, `Win Rate`), so the tearsheet's `create_tearsheet_from_stats` takes them as they are:
+
+- **returns**: a bare `PortfolioAnalyzer` has no statistics registered, so sbt2 registers every nautilus statistic that needs no benchmark (CAGR, Calmar, volatility, Sharpe, Sortino, max drawdown, value at risk, expected shortfall, Omega, tail ratio, Ulcer index, profit factor, average return, average win and loss, skewness, kurtosis, risk-return ratio), with `period=days_per_year` on every one that takes a period. It is fed the run's mark-to-market returns on the equity grid over the part's dates, warm-up excluded.
+- **pnls**: the trade statistics (win rate, average, max and min winner and loser, expectancy), fed through `add_trade` with each trade's realized PnL in the settlement currency; a PnL in another currency fails. A **trade** is a closed position or a position snapshot (one netting-OMS cycle of a position that was reopened). A position still open at the end is left out, although the engine's own analyzer counts the realized PnL it has so far. Nautilus's `PnL (total)` and `PnL% (total)` are dropped: it computes them from the account's balances, which trades alone don't give; the headline net return is the run's total. Nautilus's `ProfitFactor` takes returns only, so sbt2 adds `Profit Factor` from the realized PnLs: gross wins over gross losses, none without a loss.
+- **general**: `Long Ratio`, the share of trades entered long, rounded to two decimals as nautilus rounds it. Nautilus's `LongRatio` takes `Position` objects, which a stored run no longer has, so sbt2 reads the entry side from the positions report.
+
+Next to them: the **pnls per instrument**, the same trade statistics from each instrument's own trades, keyed by instrument id; and the run's **probabilistic Sharpe ratio**. Without trades the pnls, general and per-instrument dicts are empty; the return statistics are still computed.
+
 ### Overfitting statistics
 
 An optimiser picks the best of many candidates, so the winner's Sharpe is inflated by the search itself. Three formulas from the literature measure that; sbt2 writes them itself (see [[Decisions]]).
 
-- **Probabilistic Sharpe ratio (PSR):** the probability that a run's true Sharpe is above a threshold (0 by default), given its length and the skew and kurtosis of its returns ([Bailey & López de Prado 2012](https://papers.ssrn.com/abstract=1821643)).
+- **Probabilistic Sharpe ratio (PSR):** the probability that a run's true Sharpe is above a threshold (0 by default), given its length and the skew and kurtosis of its returns ([Bailey & López de Prado 2012](https://papers.ssrn.com/abstract=1821643)). It is computed on the returns of the run's equity grid, not annualized: Φ((SR − SR\*)·√(n − 1) / √(1 − γ₃·SR + (γ₄ − 1)/4·SR²)), with SR the grid returns' mean over their sample standard deviation, n their count, γ₃ their skewness and γ₄ their kurtosis. The skewness and excess kurtosis (γ₄ − 3) are the unbiased sample estimators nautilus's `ReturnsSkewness` and `ReturnsKurtosis` use; those classes resample to daily returns first, so sbt2 applies the same estimators to the grid returns itself. A run with no volatility has no PSR. `full_metrics` reports it against 0.
 - **Deflated Sharpe ratio (DSR):** the PSR of the best candidate against the Sharpe the best of N trials would reach by luck alone ([Bailey & López de Prado 2014](https://papers.ssrn.com/abstract=2460551)). N and the variance of the trials' Sharpe ratios come from **every validation run of the lineage** in the results store, not only the current search, so earlier searches count too. A test run reports the DSR with its lineage's trial count at the time it ran.
 - **Probability of backtest overfitting (PBO):** estimated by combinatorially symmetric cross-validation (CSCV) over the candidates' returns on train and validation, split into an even number of blocks: the share of in-sample/out-of-sample combinations in which the in-sample winner ranks below the out-of-sample median ([Bailey, Borwein, López de Prado & Zhu 2017](https://papers.ssrn.com/abstract=2326253)). Test is never used.
 
