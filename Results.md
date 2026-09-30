@@ -30,12 +30,12 @@ Rules:
 
 ## metrics
 
-**Pure formulas.** Equity, fills, positions and a calendar in; numbers out. No I/O. Used by the sink's `finalize` for the headline metrics in the summary and by `report` for the full set.
+**Formulas over a stored run.** Equity, fills, positions, the carry ledger and a calendar in; numbers out. Only exposure reads anything else: the valuation prices in the catalog. Used by the sink's `finalize` for the headline metrics in the summary and by `report` for the full set.
 
 - Built on **mark-to-market equity** from nautilus's portfolio snapshots, forward-filled onto the run's equity grid, never realized PnL alone.
 - Computed over the **part's dates only**. Warm-up is excluded.
 - **Annualization comes from the asset class's calendar**, passed explicitly as `period` to every nautilus statistic and the tearsheet: nautilus defaults to 252 days (`TRADING_DAYS_PER_YEAR = 252` in its tearsheet).
-- Nautilus's `PortfolioAnalyzer` and its statistic classes are the formulas wherever nautilus has one, fed with our mark-to-market returns (`add_return`) instead of its defaults (252-day annualization, realized-PnL returns). sbt2 writes a formula only where nautilus has none, or has one it can't feed from a stored run: the cost waterfall, exposure, the realized-PnL profit factor, the long ratio and the probabilistic Sharpe ratio.
+- Nautilus's `PortfolioAnalyzer` and its statistic classes are the formulas wherever nautilus has one, fed with our mark-to-market returns (`add_return`) instead of its defaults (252-day annualization, realized-PnL returns). sbt2 writes a formula only where nautilus has none, or has one it can't feed from a stored run: the cost waterfall, exposure, holding time, turnover, the realized-PnL profit factor, the long ratio and the probabilistic Sharpe ratio.
 
 | Group | Metrics |
 |---|---|
@@ -55,6 +55,17 @@ Rules:
 - **general**: `Long Ratio`, the share of trades entered long, rounded to two decimals as nautilus rounds it. Nautilus's `LongRatio` takes `Position` objects, which a stored run no longer has, so sbt2 reads the entry side from the positions report.
 
 Next to them: the **pnls per instrument**, the same trade statistics from each instrument's own trades, keyed by instrument id; and the run's **probabilistic Sharpe ratio**. Without trades the pnls, general and per-instrument dicts are empty; the return statistics are still computed.
+
+### Costs and exposure
+
+`costs_and_exposure(PricedRun(spec, tables, catalog, known_gaps))` computes the rest of the metrics nautilus has no formula for, from the run's stored tables and the catalog, on demand; nothing of it is stored. It returns an `Activity` for the whole run (`total`) and one per traded instrument (`by_instrument`, keyed by instrument id), each with:
+
+- **costs**, a `CostWaterfall` in the settlement currency: gross → fees → carry → net. The run's net PnL is its equity at the part end minus its equity at the part start. Fees are the commissions of the part's fills, as a negative step; carry is the carry ledger's `pnl_change` with its sign, so funding received raises the net and funding paid lowers it; gross PnL is what is left before both. An instrument's net PnL is its realized PnL plus the unrealized at the part end's valuation price: its gross is the cash flow of its fills plus the change in its position's value over the part. So the instruments' net PnLs add up to the run's.
+- **exposure**: gross leverage (the sum of the absolute notionals over equity) and net leverage (the signed sum over equity) at each time of the run's equity grid, and **time in market**, the share of grid steps that start with an open position. An instrument's leverage is its own notional over the run's equity.
+- **holding time**: the mean and median duration of the closed trades, the same trades the trade statistics count (closed positions and snapshots; a position still open is left out). There is none without a closed trade.
+- **turnover**: the traded notional (quantity × fill price × multiplier) over the mean equity on the grid, per year of the asset class's calendar (`days_per_year`).
+
+**Positions** are the cumulative signed quantities of the stored fills. A position is valued at the asset class's **valuation price** (mark price for perps) on the run's grid, the price nautilus marks equity with: notional = quantity × price × contract multiplier, the multiplier taken from the instrument in the catalog. Prices are read as the benchmarks read them (below): the last price at or before each grid time, carried across the run's known gaps. Missing days fail with `MissingPricesError`, naming the instrument and the days. Only linear instruments have that notional; an inverse one fails with `InverseInstrumentError`. Fills and carry count from the part start to the part end, both included, as the headline total fees and carry do. A run without trades has zero leverage, zero time in market, no holding time and zero turnover.
 
 ### Overfitting statistics
 

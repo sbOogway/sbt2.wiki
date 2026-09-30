@@ -146,10 +146,10 @@ C4Component
     Boundary(mresults, "results", "module") {
       Component(store, "store", "ResultStore interface", "Sinks, summaries, index view, queries, delete")
       Component(report, "report", "Python", "Report object, nautilus tearsheets plus sbt2 panels, comparisons, benchmarks")
-      Component(metrics, "metrics", "pure functions", "Returns, risk, trades, costs, exposure")
+      Component(metrics, "metrics", "functions", "Returns, risk, trades, costs; exposure valued at catalog prices")
     }
     Boundary(mdata, "data", "module") {
-      Component(catalogread, "catalog", "Python", "Coverage, instrument types, benchmark prices; download and ingest for missing days")
+      Component(catalogread, "catalog", "Python", "Coverage, instrument types, valuation prices for benchmarks and exposure; download and ingest for missing days")
     }
   }
 
@@ -177,6 +177,7 @@ C4Component
   Rel(report, store, "Loads runs")
   Rel(report, metrics, "Full metrics")
   Rel(report, catalogread, "Benchmark prices")
+  Rel(metrics, catalogread, "Valuation prices for exposure")
 
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="2")
 ```

@@ -107,7 +107,7 @@ Details in [[Library]].
 | Metrics use nautilus's `PortfolioAnalyzer` statistics where they exist | Fewer formulas to write and test; fed mark-to-market returns and the asset class's annualization. |
 | Full metrics keep nautilus's three stats dicts under its own names, computed on demand from the stored run | The tearsheet's `create_tearsheet_from_stats` takes them as they are; only the headline metrics are stored. |
 | A trade is a closed position or a position snapshot; positions still open at the end are left out | An open position's realized PnL is only its fees and partial closes so far, which would count as a losing trade. Nautilus's engine analyzer counts it; sbt2 doesn't. |
-| Store, metrics and reports are one `results` module | Metrics were a separate module only so the runner could avoid depending on analysis. Inside one module the problem disappears; metrics stay pure functions. |
+| Store, metrics and reports are one `results` module | Metrics were a separate module only so the runner could avoid depending on analysis. Inside one module the problem disappears; metrics stay functions of the stored run, reading the catalog only for prices. |
 | Benchmark is strategy metadata, not in the run spec | It doesn't change the backtest, so it mustn't change the hash. |
 | Optional, per-strategy benchmarks | A single forced benchmark misleads for market-neutral strategies. |
 | `results` owns RunOutput and the output sink interface | `run` already depends on `results` for sinks, so no shared-types module is needed. |
@@ -116,6 +116,8 @@ Details in [[Library]].
 | A failed run crashes the program; no retries or cleanup | Simple, and failures are never hidden. The failed run has no summary, so it isn't listed; any run can be deleted. |
 | Asset classes run separately, one settlement currency per account | Avoids FX conversion and mixed trading calendars. |
 | Benchmarks priced from the valuation price series in the catalog (mark price for perps) | The valuation price is downloaded for every instrument, while candles are only there for runs that build bars from them. |
+| Exposure from the stored fills' positions, valued at the catalog's valuation price on the run's grid; linear instruments only | The stored run keeps fills but no position series, and nautilus's own `net_exposure` is only live. The valuation price is the one nautilus marks equity with, so leverage and equity agree, and the benchmarks already read it. An inverse instrument's notional isn't quantity × price, so it fails instead of being valued wrong. |
+| An instrument's net PnL is its realized PnL plus the unrealized at the part end's price | The instruments then add up to the run's net PnL, which is the equity change. |
 | Benchmark-relative statistics from nautilus | `PortfolioAnalyzer.get_performance_stats_returns_vs_benchmark` (alpha, beta, information ratio, tracking error, capture ratios) and the tearsheet's `benchmark_returns` overlay take a benchmark return series; sbt2 only builds that series. |
 
 ## Project
