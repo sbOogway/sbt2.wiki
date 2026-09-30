@@ -15,7 +15,7 @@ The first [[asset class|Asset classes]]. First data source: [[Source Bybit]] (li
 | Carry | funding, settled natively by nautilus's simulated venue (below) |
 | Reference prices | mark price |
 | Valuation price | mark price, for mark-to-market equity: `PortfolioConfig(use_mark_prices=True)`, fed by `MarkPriceUpdate` from the catalog |
-| Buy-and-hold convention | the **perp's own price series** held with no funding, paying only the entry taker fee. Behaves like spot without needing spot data. |
+| Buy-and-hold convention | the **perp's own mark-price series** held with no funding, paying only the entry fee at the `taker_rate` of the run's venue fee model (v2 instruments carry no fees); a fee model without a taker rate fails. Behaves like spot without needing spot data. |
 
 ## Funding
 

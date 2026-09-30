@@ -14,7 +14,7 @@ A plug-in is an **asset profile** (`AssetProfile`), keyed by nautilus's own clas
 | Margin and liquidation defaults | venue profiles ([[Spec]]) | leveraged margin, liquidation off (nautilus liquidates only on quotes) |
 | Reference prices needed | [[Data]] (download), carry, valuation, benchmarks | mark price |
 | Valuation price | [[Run]]: nautilus portfolio valuation (`PortfolioConfig.use_mark_prices`), recorded in its equity snapshots; [[Results]] benchmarks | mark price |
-| Buy-and-hold convention | [[Results]] benchmarks | perp price, no funding, entry fee only |
+| Buy-and-hold convention (`BuyAndHoldConvention`: the price series held, its carry, the entry fee) | [[Results]] benchmarks | mark price, no funding, the taker rate of the run's venue fee model on entry |
 
 One run uses one asset class and one settlement currency. The run's asset profile is named by its **venue profile** with nautilus enum names (see [[Spec]]); pre-flight checks every instrument's own `asset_class` and `instrument_class` against it. Different asset classes run as **separate backtests**, never mixed in one account.
 

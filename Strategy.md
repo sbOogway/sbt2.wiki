@@ -75,7 +75,7 @@ What [[Spec]] reads from a strategy **without running it**:
 - the parameter schema and defaults (`Params`);
 - `warmup(params)`;
 - the declared inputs (`inputs(params)`);
-- an optional **default benchmark**, used by [[Results]] reports (not built yet);
+- an optional **default benchmark**, the class attribute `benchmark` (e.g. `benchmark = BuyAndHold()`), `None` by default; [[Results]] reports compare against it;
 - the optimiser's **search space**, declared on the `Params` fields as `Annotated[..., Range(...)]` (see [[Library]]).
 
 ## Rules

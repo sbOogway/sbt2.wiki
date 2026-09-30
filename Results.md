@@ -19,7 +19,7 @@ A `ResultStore` **interface**, so the backend can be swapped without touching ot
 - `results/runs/{run_id}/` under the root as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a one-row `summary.parquet`. The carry ledger is stored in time order, and payments at the same time in instrument order, so a multi-instrument run stores the same ledger every time.
 - A run's folder and its resolved spec are written when it starts; the backtest then writes directly into it. There is no staging area.
 - The summary holds the run_id, spec hash, strategy and its lineage, parameters, universe, split (its document as canonical JSON, as hashed) and part, the part's dates, the settlement currency, the known-gap days the run skipped (`known_gaps`, one `"instrument data-type day"` string each), the contamination mark, the headline metrics, and `drawdown_tripped_at`, the UTC time the drawdown guard stopped trading (null when it never tripped). It is written **last**, so only a finished run has one.
-- The **index** is a DuckDB **view** over `runs/*/summary.parquet`, not a table, queried in memory and returned as a DataFrame; DuckDB stays out of the store interface. Nothing writes to it: there's no single-writer rule, no parent-side index step, and nothing to keep in sync. Deleting a run means removing its folder. Summaries are read by column name, so one written before a column existed still lists, with that column null.
+- The **index** is a DuckDB **view** over `runs/*/summary.parquet`, not a table, queried in memory and returned as a DataFrame; DuckDB stays out of the store interface. Nothing writes to it: there's no single-writer rule, no parent-side index step, and nothing to keep in sync. Deleting a run means removing its folder. Summaries are read by column name, so one written before a column existed still lists, with that column null, and one written with a column since dropped (such as `alpha` and `beta`) still lists too.
 - **Every run is kept**, optimiser candidates included, so any result can be looked up later.
 
 Rules:
@@ -71,12 +71,16 @@ Tearsheets and comparisons are generated **on demand**, never automatically afte
 
 ### Benchmarks
 
-Optional and **chosen per strategy**: the strategy declares a default in its metadata, and `sbt2 report --benchmark` can override it. The benchmark is not part of the run spec, because it doesn't change the backtest. A market-neutral strategy compared against a long-only index would be misleading.
-- **Buy and hold** one instrument; the asset class's buy-and-hold convention defines how it's held (e.g. for crypto perps: the perp price series, no funding, entry fee only)
-- **Equal-weight basket** of the universe
-- **External series** supplied as a file
-- **None / cash**
+Optional and **chosen per strategy**: the strategy declares a default in its metadata (`benchmark = BuyAndHold()`, see [[Strategy]]), and `sbt2 report --benchmark` can override it. The benchmark is not part of the run spec, because it doesn't change the backtest. A market-neutral strategy compared against a long-only index would be misleading.
 
-sbt2 only builds the benchmark's **return series**. Benchmark-relative statistics come from nautilus (`PortfolioAnalyzer.get_performance_stats_returns_vs_benchmark`: alpha, beta, information ratio, tracking error, capture ratios), and the tearsheet overlays the series through `benchmark_returns`.
+A benchmark is a `Benchmark`, an abstract base class whose `returns(run, catalog)` builds its value on the run's equity grid and returns one return per grid step, like the run's own. The variants:
+- **`BuyAndHold(instrument=None)`**: one instrument, the run's first when none is named, held by the asset class's **buy-and-hold convention** (see [[Asset classes]]). For crypto perps: the mark-price series, no funding, the taker rate of the run's venue fee model paid once on entry.
+- **`EqualWeight()`**: equal notional in each of the run's instruments at the part start, each paying the entry fee, then held without rebalancing, so the weights drift.
+- **`External(path)`**: a CSV or parquet file with a UTC `timestamp` column and a `price` column, forward-filled onto the grid, with no fees.
+- **None**: no benchmark, so no series and no benchmark-relative statistics.
 
-Benchmarks are computed from our own data (via [[Data]]), on the same part and the same sampling grid. Prices come from the asset class's **valuation price** series in the catalog (mark price for perps), since bars aren't stored.
+`build_benchmark(name, argument)` builds one by name from an explicit registry: `buy-and-hold` (optionally an instrument id), `equal-weight`, `external` (a file) and `none`. An unknown name lists the known ones; `external` without a file, or an argument to `equal-weight` or `none`, fails.
+
+Benchmarks are computed from our own data (via [[Data]]), on the same part and the same sampling grid. Prices come from the asset class's **valuation price** series in the catalog (mark price for perps), since bars aren't stored. Each price is the last one at or before a grid time; entry is at the first valuation price of the part. A benchmark that can't cover the part fails with an error naming what is missing: an instrument without valuation prices on some days names the instrument and the days, and an external file that starts after the part start names the file and the first time it can't price.
+
+sbt2 only builds the benchmark's **return series**. Benchmark-relative statistics come from nautilus: `benchmark_statistics(returns, benchmark, days_per_year)` feeds both series, compounded to daily returns (nautilus pairs them only on identical timestamps), to `PortfolioAnalyzer.get_performance_stats_returns_vs_benchmark` and returns alpha, beta, information ratio, tracking error and the up and down capture ratios under nautilus's own names (e.g. `Alpha (365 days)`, `Beta`). They are computed when a report is made, never stored in the summary. The tearsheet overlays the series through `benchmark_returns`.

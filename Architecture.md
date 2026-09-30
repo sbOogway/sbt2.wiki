@@ -55,7 +55,7 @@ Each plug-in point defines its interface in its own package (`data/sources/base.
 Dependencies point one way only:
 
 ```
-data/sources/*, assets/*, strategy ─► nautilus only
+data/sources/*, assets/*, strategy ─► nautilus only (strategy names results' Benchmark as a type only)
 user strategies ─► strategy (the strategy base), nautilus
 spec     ─► strategy (metadata only), assets
 data     ─► assets
@@ -66,6 +66,7 @@ api      ─► spec, run, optimise, results
 cli      ─► api, data
 ```
 
+- **Type-only imports may cross layers.** An import under `TYPE_CHECKING` exists only for the type checker, so the import-linter contracts ignore it (`exclude_type_checking_imports`). This is how the strategy base types its `benchmark` as results' `Benchmark` without importing results at run time.
 - Each type lives with the module that owns it: `RunSpec` in [[Spec]], `RunOutput`, the output sink and `Report` in [[Results]], the strategy base in [[Strategy]]. There is no shared-types module.
 - `spec` imports strategies **only for metadata**: parameter schema, defaults, search space, warm-up. Strategies run only inside `run.execute`, in a child process.
 - `download` and `ingest` never import each other. They share only each source adapter's conventions: URLs, raw paths and the instrument-id format.
