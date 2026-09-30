@@ -11,14 +11,14 @@ The **output sink** is an interface, called once at the end of the run: `write_e
 ## store
 
 A `ResultStore` **interface**, so the backend can be swapped without touching other code. It covers:
-- **sinks** for new runs, under a run_id the caller gives (`batch` picks a uuid7) or a fresh one; a sink's `finalize` computes the headline metrics and writes the run's **summary** last;
+- **sinks** for new runs, under the `RunIds` the caller gives: a run_id (`batch` picks a uuid7) or a fresh one, and the batch id of the `batch` call the run belongs to, if any; a sink's `finalize` computes the headline metrics and writes the run's **summary** last;
 - a run's **folder**, known before the run starts, so a failed run's error can name it;
-- **queries**: list the finished runs, optionally by strategy (its import path) and part; a run's resolved spec, finished or not; load a run's equity, fills, positions, carry ledger or summary; and **delete**, which removes a failed run's partial folder too.
+- **queries**: list the finished runs, optionally by strategy (its import path), part and batch id; a run's resolved spec, finished or not; load a run's equity, fills, positions, carry ledger or summary; and **delete**, which removes a failed run's partial folder too.
 
 **Default backend:**
 - `results/runs/{run_id}/` under the root as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a one-row `summary.parquet`. The carry ledger is stored in time order, and payments at the same time in instrument order, so a multi-instrument run stores the same ledger every time.
 - A run's folder and its resolved spec are written when it starts; the backtest then writes directly into it. There is no staging area.
-- The summary holds the run_id, spec hash, strategy and its lineage, parameters, universe, split (its document as canonical JSON, as hashed) and part, the part's dates, the settlement currency, the known-gap days the run skipped (`known_gaps`, one `"instrument data-type day"` string each), the contamination mark, the headline metrics, and `drawdown_tripped_at`, the UTC time the drawdown guard stopped trading (null when it never tripped). It is written **last**, so only a finished run has one.
+- The summary holds the run_id, the batch id (`batch_id`, null for a run started outside a batch), spec hash, strategy and its lineage, parameters, universe, split (its document as canonical JSON, as hashed) and part, the part's dates, the settlement currency, the known-gap days the run skipped (`known_gaps`, one `"instrument data-type day"` string each), the contamination mark, the headline metrics, and `drawdown_tripped_at`, the UTC time the drawdown guard stopped trading (null when it never tripped). It is written **last**, so only a finished run has one.
 - The **index** is a DuckDB **view** over `runs/*/summary.parquet`, not a table, queried in memory and returned as a DataFrame; DuckDB stays out of the store interface. Nothing writes to it: there's no single-writer rule, no parent-side index step, and nothing to keep in sync. Deleting a run means removing its folder. Summaries are read by column name, so one written before a column existed still lists, with that column null, and one written with a column since dropped (such as `alpha` and `beta`) still lists too.
 - **Every run is kept**, optimiser candidates included, so any result can be looked up later.
 
@@ -76,7 +76,10 @@ They are pure formulas like the rest: returns and trial Sharpe ratios in, number
 Tearsheets and comparisons are generated **on demand**, never automatically after every run.
 
 - **Single run:** nautilus's own tearsheet, built offline from the stored run with `create_tearsheet_from_stats` (plotly HTML): equity, drawdown, monthly returns heatmap, returns distribution, rolling Sharpe, yearly returns and the stats table, with the benchmark overlaid when one is set. It is QuantStats-like, so no QuantStats dependency. sbt2 adds only its own panels through `register_chart`: the cost waterfall (gross → fees → carry → net) and per-instrument breakdowns.
-- **Comparisons:** train vs validation vs test with the degradation stated plainly, and batch tables across parameters, symbols or strategies.
+- **Comparisons**, built from the index, since nautilus has none across runs:
+  - `compare_parts(store, run_id)`: the summaries of the runs sharing the run's strategy, parameters, instruments and split, one per part, indexed by part in split order. A rerun part shows its latest run; a part never run is absent.
+  - `degradation(parts)`: one row per headline metric, one column per compared part, then the change from train to validation and from validation to test, as a difference and as a percentage of the earlier part. The percentage is left empty when that base is zero or negative, where it would mislead; a change needs both of its parts.
+  - `batch_table(store, batch_id)`: one row per run of the batch, by run_id, with only the strategy, parameter and instrument columns whose values vary across the batch, then the headline metrics. An unknown batch fails with `UnknownBatchError`.
 - **Walk-forward heatmap:** candidates or parameter sets against windows, each cell the out-of-sample score, so a result that holds in one window only stands out ([nieledran/backtesting-engine](https://github.com/nieledran/backtesting-engine)'s `wfo-batch` verdict heatmap). Arrives with walk-forward in M10 (see [[Deferred]]).
 
 ### Benchmarks

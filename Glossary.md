@@ -34,6 +34,7 @@ Terms used across this wiki, grouped by topic.
 | **Spec hash** | Hash of the resolved run spec. Same hash = same backtest request. |
 | **Output sink** | The interface `run.execute` hands its output to once, at the end of the run: equity, carry and nautilus's reports. The results store hands one out per run, writing straight into the run's folder. See [[Results]]. |
 | **run_id** | A UUIDv7 (a unique id that sorts by creation time), new for every execution. Re-running a spec gives the same spec hash and a new run_id. |
+| **batch id** | A UUIDv7 picked once per `batch` call and stored in the summary of each of its runs. A run started outside a batch has none. |
 | **RunOutput** | The raw facts a run produced: equity, fills, positions, carry ledger, status. No metrics. |
 | **Summary / index** | A run's `summary.parquet` (the run's spec, known gaps and headline metrics), written last, so only finished runs have one. The index is a DuckDB view over all summaries. See [[Results]]. |
 | **Golden run** | A fixed spec whose results are stored; tests check it keeps producing the same numbers. See [[Quality]]. |
