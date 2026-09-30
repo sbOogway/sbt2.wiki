@@ -33,4 +33,4 @@ The first use case is crypto perpetuals, documented on its own pages ([[Crypto p
 
 ## Status
 
-M0 (foundations), M1 (walking skeleton), M2 (real data), M3 (splits and batches) and M4 (brackets and risk) are done; M5 (analysis and reports) is next. The engine milestones (M2–M7) come first, then the library ones (M8–M11, see [[Library]]). Until M8 the toy strategies live in this repo's `strategies/` package.
+M0 (foundations), M1 (walking skeleton), M2 (real data), M3 (splits and batches), M4 (brackets and risk) and M5 (analysis and reports) are done; M6 (L2 order book) is next. The engine milestones (M2–M7) come first, then the library ones (M8–M11, see [[Library]]). Until M8 the toy strategies live in this repo's `strategies/` package.
