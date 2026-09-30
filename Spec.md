@@ -76,6 +76,8 @@ Spec imports the strategy here **for metadata only** (parameter schema, defaults
 
 The hash is SHA-256 over the **resolved spec as canonical JSON** (sorted keys, enums by name, decimals as strings). Machine-only fields (catalog path, `chunk_size`) and the venue profile's `source` are never part of it: they say where data is read or fetched from, not what the backtest is. v2's config objects have no JSON form, can't be pickled, and two identical configs don't compare equal; `BacktestRunConfig.id` is a random UUID. So nautilus can't hash it for us.
 
+`ResolvedRunSpec.from_document(document)` is the inverse of `to_json`: it rebuilds the spec a stored run's `spec.json` holds, with the same hash, typing the values back (instrument ids, data types, dates, the split, the asset profile, the strategy's parameters through its schema, the drawdown limit) and putting the asset profile's venue defaults back as their enum objects. `aggregated_from` is not in the document; a run that streams `Bar` data runs on candles, so it is read back from the data types. The `source` is not in the document either: a rebuilt spec has none, and `source` takes no part in comparing specs. The strategy must be importable, as for resolving.
+
 Unknown or mistyped strategy parameters fail **before** anything runs, with a message listing the valid ones. Strategies are referenced by import path, so there's no registry to maintain and names can't silently collide. v1 had a duplicate registry key that made one strategy unreachable.
 
 ## Venue profiles

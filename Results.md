@@ -13,7 +13,7 @@ The **output sink** is an interface, called once at the end of the run: `write_e
 A `ResultStore` **interface**, so the backend can be swapped without touching other code. It covers:
 - **sinks** for new runs, under the `RunIds` the caller gives: a run_id (`batch` picks a uuid7) or a fresh one, and the batch id of the `batch` call the run belongs to, if any; a sink's `finalize` computes the headline metrics and writes the run's **summary** last;
 - a run's **folder**, known before the run starts, so a failed run's error can name it;
-- **queries**: list the finished runs, optionally by strategy (its import path), part and batch id; a run's resolved spec, finished or not; load a run's equity, fills, positions, carry ledger or summary; and **delete**, which removes a failed run's partial folder too.
+- **queries**: list the finished runs, optionally by strategy (its import path), part and batch id; a run's resolved spec, finished or not; load a run's equity, fills, positions, carry ledger or summary; load a finished run **whole** with `stored_run(run_id)`, a `StoredRun` holding its spec, rebuilt from the stored document by `ResolvedRunSpec.from_document`, its `RunTables` and its known gaps parsed back into `Gap`s, which `priced(catalog)` turns into the `PricedRun` the tearsheet takes (a run without a summary fails with `MissingTableError`); and **delete**, which removes a failed run's partial folder too.
 
 **Default backend:**
 - `results/runs/{run_id}/` under the root as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a one-row `summary.parquet`. The carry ledger is stored in time order, and payments at the same time in instrument order, so a multi-instrument run stores the same ledger every time.
@@ -82,7 +82,7 @@ They are pure formulas like the rest: returns and trial Sharpe ratios in, number
 ## report
 
 - **`Report`:** what `sbt2.backtest` returns: headline and full metrics, equity, fills and positions as DataFrames, and for an optimisation every candidate and `best_params`. It is built from the stored runs.
-- **Summary table:** `sbt2 run` prints the headline metrics per part when it ends.
+- **Summary table:** `sbt2 run` prints the headline metrics per part when it ends, one table per part in split order (see [[CLI]]).
 
 Tearsheets and comparisons are generated **on demand**, never automatically after every run.
 
@@ -100,7 +100,7 @@ Tearsheets and comparisons are generated **on demand**, never automatically afte
 
 ### Benchmarks
 
-Optional and **chosen per strategy**: the strategy declares a default in its metadata (`benchmark = BuyAndHold()`, see [[Strategy]]), and `sbt2 report --benchmark` can override it. The benchmark is not part of the run spec, because it doesn't change the backtest. A market-neutral strategy compared against a long-only index would be misleading.
+Optional and **chosen per strategy**: the strategy declares a default in its metadata (`benchmark = BuyAndHold()`, see [[Strategy]]), and `sbt2 report tearsheet --benchmark` can override it. The benchmark is not part of the run spec, because it doesn't change the backtest. A market-neutral strategy compared against a long-only index would be misleading.
 
 A benchmark is a `Benchmark`, an abstract base class whose `returns(run, catalog, known_gaps)` builds its value on the run's equity grid and returns one return per grid step, like the run's own. The variants:
 - **`BuyAndHold(instrument=None)`**: one instrument, the run's first when none is named, held by the asset class's **buy-and-hold convention** (see [[Asset classes]]). For crypto perps: the mark-price series, no funding, the taker rate of the run's venue fee model paid once on entry.

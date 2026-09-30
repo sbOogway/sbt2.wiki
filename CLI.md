@@ -7,8 +7,10 @@
 | `sbt2 download` | Fetch raw data from a source (e.g. `--source bybit`) into the root's `raw/`. |
 | `sbt2 ingest` | Convert raw files from `raw/` into the catalog, for `--source`, `--symbol` (repeatable) and an inclusive `--start` / `--end` range of UTC days. `--type` picks data types (default: all the source serves); `--reingest` accepts a changed instrument spec and rebuilds its days (see [[Data]]). Days without a raw file are logged as missing; a failure exits with status 1. |
 | `sbt2 data status` | Show which symbols, data types and days are in the catalog, and flag gaps. |
-| `sbt2 run <spec.toml>` | Expand a spec file and execute the runs, in parallel, fetching missing data first; without `part`, runs train and validation. `--memory-budget SIZE` and `--memory-per-run SIZE` override the run settings for this invocation (see *Run settings* in [[Run]]). With an `[optimise]` table, tune on train, rank on validation and report the best parameters. Prints a summary table per part. `--part test` runs the locked final check; `--reuse-test` overrides the lock and marks the result contaminated. |
-| `sbt2 report` | Generate a tearsheet or comparison for stored runs. `--benchmark` overrides the strategy's default. |
+| `sbt2 run <spec.toml>` | Expand a spec file and execute the runs, in parallel, fetching missing data first; without `part`, runs train and validation. `--memory-budget SIZE` and `--memory-per-run SIZE` override the run settings for this invocation (see *Run settings* in [[Run]]). With an `[optimise]` table, tune on train, rank on validation and report the best parameters. When the batch ends, prints one table per part, in split order, with a row per run: run_id, strategy, net return, annualized return, Sharpe, max drawdown, trade count, total fees and total carry. `--part test` runs the locked final check; `--reuse-test` overrides the lock and marks the result contaminated. |
+| `sbt2 report tearsheet <run_id>` | Write a stored run's tearsheet (see [[Results]]), to `tearsheet.html` in the run's folder unless `--output PATH` names another file, and log where. The benchmark is the strategy's default; `--benchmark NAME[:ARG]` overrides it with a `build_benchmark` name, its argument after the first `:` (`buy-and-hold`, `buy-and-hold:ETHUSDT-PERP.BYBIT`, `equal-weight`, `external:prices.csv`, `none`). The run is priced from the root's catalog. |
+| `sbt2 report parts <run_id>` | Print `compare_parts` for the run as a table, one row per part with its run_id, dates and headline metrics, then `degradation`: one row per headline metric, one column per part and per change. |
+| `sbt2 report batch <batch_id>` | Print `batch_table`: one row per run of the batch, the parameters that vary across it, then the headline metrics. |
 | `sbt2 runs list \| show \| delete` | Query and manage the results store. `list` shows one row per finished run, oldest first: run_id, strategy, part, dates, net return, Sharpe, max drawdown and trade count; `--strategy` and `--part` filter it. `show <run_id>` prints the run's summary, then its resolved spec as JSON; a failed run has no summary, and `show` says so. `delete <run_id>` asks first unless `--yes`, removes the run's folder, partial ones of failed runs included, and refuses test runs. |
 
 ## Options
@@ -20,6 +22,8 @@
 | `--root PATH` | global | The root: `raw/`, `catalog/`, `results/` and `settings.toml` live under it. Default `$SBT2_HOME`, else `~/.local/share/sbt2`. |
 
 Venue profiles and source config come from sbt2 and installed plug-ins (see [[Data sources]]); nothing is read from the working directory.
+
+An unknown run, batch or benchmark, or a failed run given to `report tearsheet`, fails like any other command: logged, exit status 1.
 
 `sbt2 run` loads the spec file's runs and hands them to `batch` (see [[Run]]) with the default [[Results]] store and a systemd scope per run. On failure it logs the traceback, naming the failed run and its folder, and exits with status 1.
 
