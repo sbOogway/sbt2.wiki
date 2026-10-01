@@ -76,7 +76,7 @@ Details in [[Library]].
 
 | Decision | Why |
 |---|---|
-| sbt2 is a package published on PyPI; the user writes only a strategy, in their own package | sbt2 is a helper for backtesting your own strategies, not a repo you clone and edit. Replaces strategies living in this repo. |
+| sbt2 is a package published on PyPI; the user writes only a strategy, in their own package | sbt2 is a helper for backtesting your own strategies, not a repo you clone and edit. The strategies in this repo are only examples, shipped as `sbt2-strategies`. |
 | Python API and CLI + spec files on equal footing, over one `api` module | Notebooks and scripts want a function; batches and reproducible runs want files. Neither is a thin afterthought. |
 | Strategies keep the full nautilus API; no sbt2 facade | Same reason as "Strategies are nautilus `Strategy` subclasses" above: a facade rebuilds what nautilus provides. |
 | Pluggable optimiser in its own `optimise` module, grid search built in; it tunes on train and ranks on validation | Grid covers the common case; Optuna and others plug in without sbt2 depending on them. Ranking on data the candidate wasn't fitted on picks less overfit parameters. Replaces the deferred `research` module. |
@@ -129,4 +129,8 @@ Details in [[Library]].
 | Docs in this wiki, not in the repo | Docs kept in the repo drifted from the code in v1. |
 | Woodpecker CI with the GitHub forge | Preference; not GitHub Actions. |
 | Lint, type checking, golden-run tests from day one | v1 had none of them. |
+| One repo as a uv workspace: `sbt2-core`, `sbt2-strategies` and `sbt2-papers`, each adding one subpackage to the `sbt2` namespace package | The paper pipeline shares CI, hooks and lint config with sbt2 but stays its own distribution, so its heavy dependencies never reach the backtester. One subpackage per distribution keeps the boundaries clear and gives import-linter one root each. The cost: no code directly in `sbt2`, so the API is `sbt2.core.backtest`. |
+| `sbt2` is a meta distribution: core and strategies, papers as an extra | `pip install sbt2` stays light; the paper pipeline will pull in PDF parsers and torch. |
+| All distributions released in lockstep under one version | One tag and one changelog; `sbt2` pins its members exactly, so they never mix versions. |
+| sbt2 and the paper pipeline never import each other, by import-linter contract | Their only link is the record format; see [[Paper extraction]]. |
 | Characterization tests for nautilus | The design leans on nautilus behaviors that are undocumented or still changing between release candidates (funding boundaries, snapshot cadence, disposal). Pinning them makes a wheel upgrade fail on the exact assumption it breaks. See [[Quality]]. |

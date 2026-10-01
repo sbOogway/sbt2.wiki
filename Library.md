@@ -10,7 +10,7 @@ A nautilus strategy on the sbt2 base, and nothing else:
 from dataclasses import dataclass
 from typing import Annotated
 
-from sbt2 import FractionSplit, Grid, Range, Strategy, backtest
+from sbt2.core import FractionSplit, Grid, Range, Strategy, backtest
 
 
 @dataclass(frozen=True)
@@ -105,6 +105,19 @@ Sources and venue profiles are discovered through **entry points** (`sbt2.source
 - A **summary table** printed by `sbt2 run`: headline metrics per part.
 - Every run is also kept in the results store, where `sbt2 runs` lists it.
 
+## Distributions
+
+The repository is a **uv workspace**. Each member is its own distribution and adds one subpackage to `sbt2`, a namespace package with no code of its own:
+
+| Distribution | Import | Holds |
+|---|---|---|
+| `sbt2-core` | `sbt2.core` | the backtester: every module on [[Architecture]], and the `sbt2` command |
+| `sbt2-strategies` | `sbt2.strategies` | example strategies, which the golden runs also use |
+| `sbt2-papers` | `sbt2.papers` | the [[Paper extraction]] pipeline |
+| `sbt2` | – | nothing: it installs `sbt2-core` and `sbt2-strategies`, and `sbt2-papers` with the `papers` or `all` extra |
+
+`pip install sbt2` gives the backtester and the examples; `pip install "sbt2[papers]"` adds the paper pipeline. Every distribution is released together under one version, and `sbt2` pins the others to it exactly.
+
 ## Publishing
 
 sbt2 is published on **PyPI** and depends on a **stable** `nautilus-trader` release from PyPI. A published package can't carry the Nautech index pin: `[tool.uv.sources]` doesn't reach the projects that depend on sbt2. Releases are cut from tags by a Woodpecker pipeline (see [[Quality]]).
@@ -115,7 +128,7 @@ The engine milestones (M2–M7) come first; the library ones follow.
 
 | Milestone | Delivers |
 |---|---|
-| M8: Installable library | the root and packaged config, no top-level `strategies` package in the wheel, the `backtest()` API with `Report`, automatic data |
+| M8: Installable library | the root and packaged config, the `backtest()` API with `Report`, automatic data |
 | M9: Optimisation and the test lock | `Range` on `Params`, the ask-and-tell optimiser interface with grid search, objectives, the deflated Sharpe ratio and the probability of backtest overfitting, the lock |
 | M10: Walk-forward and plug-ins | walk-forward (its design is [[Deferred]] until then) with a window-by-window heatmap, entry-point plug-ins for sources and venue profiles |
 | M11: PyPI release | stable nautilus from PyPI, the tag-driven release pipeline |

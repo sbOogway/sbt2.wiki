@@ -1,6 +1,6 @@
 # Paper extraction
 
-**Turning a research paper into a structured, source-grounded record.** The record is what a later step turns into an sbt2 strategy, so a published strategy can be reproduced on its own period and then judged on data after publication. This is **not part of sbt2**: sbt2 never imports it, and the only link between them is the record's format. It will most likely get its own repository and package.
+**Turning a research paper into a structured, source-grounded record.** The record is what a later step turns into an sbt2 strategy, so a published strategy can be reproduced on its own period and then judged on data after publication. It is the **`sbt2-papers`** distribution of the workspace, imported as `sbt2.papers`, and installed with `pip install "sbt2[papers]"` (see [[Library]]). It and the backtester never import each other, by import-linter contract: the only link between them is the record's format.
 
 ## Pipeline
 
@@ -48,7 +48,7 @@ The same approach as sbt2's results store: one folder per paper, one **immutable
 ## Modules
 
 ```
-papers/
+sbt2/papers/
   acquire/    Source ABC: arxiv, ssrn, doi, local
   parse/      Parser ABC: mineru, docling, grobid; the Document model
   llm/        Model ABC over providers with structured output; the only code that calls an API

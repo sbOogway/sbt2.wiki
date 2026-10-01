@@ -2,6 +2,8 @@
 
 Diagrams of everything on this page: [[C4 model]]. The user's view of the package: [[Library]].
 
+Everything on this page is `sbt2.core`, in the `sbt2-core` distribution; module names below are relative to it. The other distributions of the workspace are listed on [[Library]].
+
 ## Modules
 
 **One module per thing it owns**: a piece of state or a set of files on disk, not one module per step. A module is a package of small files, and no class in it does more than one step. That, not the number of modules, is what keeps v1's god object from coming back.
@@ -14,7 +16,7 @@ Diagrams of everything on this page: [[C4 model]]. The user's view of the packag
 | [[Run]] | executing backtests | pre-flight (fetching missing data, checks, the test lock), `execute` (one backtest in-process: the engine), `batch` (fresh processes, memory caps) |
 | [[Results]] | stored runs | `RunOutput` and the output sink, the `ResultStore` interface and backend, metrics, the `Report`, tearsheets and benchmarks |
 | `optimise` | nothing | the optimiser interface, grid search, objectives; runs its candidates through `run.batch` |
-| `api` | nothing | `sbt2.backtest`: the one core both front-ends call |
+| `api` | nothing | `sbt2.core.backtest`: the one core both front-ends call |
 | [[CLI]] | nothing | thin commands over `api` and `data` |
 
 The engine is **a function, not a module**: `run.execute(resolved_spec, sink)` runs one backtest in the current process, which is all tests need. `run.batch(...)` wraps it in fresh processes.
@@ -31,23 +33,23 @@ Each plug-in point defines its interface in its own package (`data/sources/base.
 ## Data flow
 
 ```
- Python: sbt2.backtest(...) ─┐
- CLI: sbt2 run spec.toml ────┴─► api ──► spec: parse · expand · resolve · hash
-                                                  │
-                                                  ▼
- data sources ──► data: download · ingest ◄── run: pre-flight ──► results store
-                         │                  (fetch missing days,   (test lock: earlier
-                         ▼                   coverage, types, lock)  test runs)
-                   root/catalog                   │  one fresh process per run
-                         │                        ▼
-                         └──────────────► run: execute ◄── user's strategy (nautilus Strategy on the sbt2 base)
-                                                  │   ◄── venue profile (nautilus settles carry)
-                                                  ▼
-                         results: output sink ──► runs/{run_id}/ ──► summary written last
-                                                                          │
-                                   optimise: rank candidates on validation ◄┤
-                                                                          ▼
-                                             results: Report, metrics, tearsheets, benchmarks
+ Python: sbt2.core.backtest(...) ─┐
+ CLI: sbt2 run spec.toml ─────────┴─► api ──► spec: parse · expand · resolve · hash
+                                                       │
+                                                       ▼
+      data sources ──► data: download · ingest ◄── run: pre-flight ──► results store
+                              │                  (fetch missing days,   (test lock: earlier
+                              ▼                   coverage, types, lock)  test runs)
+                        root/catalog                   │  one fresh process per run
+                              │                        ▼
+                              └──────────────► run: execute ◄── user's strategy (nautilus Strategy on the sbt2 base)
+                                                       │   ◄── venue profile (nautilus settles carry)
+                                                       ▼
+                              results: output sink ──► runs/{run_id}/ ──► summary written last
+                                                                               │
+                                        optimise: rank candidates on validation ◄┤
+                                                                               ▼
+                                                  results: Report, metrics, tearsheets, benchmarks
 ```
 
 ## Dependency rules

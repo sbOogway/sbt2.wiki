@@ -4,7 +4,7 @@ The framework is source-agnostic, just as it is asset-class-agnostic (see [[Asse
 
 ## The adapter interface
 
-Each adapter subclasses `Source`, the abstract base class in `data/sources/base.py`. Other modules get one with `sbt2.data.sources.source(name, config)` and never import an adapter.
+Each adapter subclasses `Source`, the abstract base class in `data/sources/base.py`. Other modules get one with `sbt2.core.data.sources.source(name, config)` and never import an adapter.
 
 A subclass implements what is specific to its source:
 

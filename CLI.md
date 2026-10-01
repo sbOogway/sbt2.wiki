@@ -1,6 +1,6 @@
 # CLI
 
-**A thin command layer.** No logic lives here. The CLI and the Python API (`sbt2.backtest`) are two front-ends on equal footing over `api`: every feature exists in both (see [[Library]]). Built with **typer**; the entry point is `sbt2 = "sbt2.cli:app"`.
+**A thin command layer.** No logic lives here. The CLI and the Python API (`sbt2.core.backtest`) are two front-ends on equal footing over `api`: every feature exists in both (see [[Library]]). Built with **typer**; the entry point is `sbt2 = "sbt2.cli:app"`.
 
 | Command | What it does |
 |---|---|

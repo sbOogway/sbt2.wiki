@@ -2,7 +2,7 @@
 
 ## Core idea: a nautilus strategy on a thin sbt2 base
 
-A strategy is a **nautilus `Strategy`**. It subclasses `sbt2.strategy.Strategy`, a thin base over nautilus's own class, and uses nautilus directly:
+A strategy is a **nautilus `Strategy`**. It subclasses `sbt2.core.strategy.Strategy`, a thin base over nautilus's own class, and uses nautilus directly:
 - `on_bar` and the other handlers;
 - `order_factory` and `submit_order`, including brackets;
 - `self.cache` and `self.portfolio` for real positions and equity;
