@@ -264,7 +264,7 @@ C4Deployment
       Container(parent, "sbt2 parent process", "Python", "Python API or CLI, orchestration")
       Container(notebook, "Notebook", "Jupyter")
       Deployment_Node(scope, "Transient scope, one per run", "systemd --user transient scope via D-Bus StartTransientUnit, cgroup MemoryMax, MemorySwapMax=0") {
-        Container(child, "Backtest process", "Python + nautilus_trader 2.0.0rc6.dev20260927")
+        Container(child, "Backtest process", "Python + nautilus_trader 2.0.0rc6.dev20260930")
       }
     }
     Deployment_Node(disk, "Local disk", "root: $SBT2_HOME, default ~/.local/share/sbt2") {

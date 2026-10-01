@@ -13,7 +13,7 @@ v1 had no lint, no type checking and no CI. v2 has all of them from day one.
 | **Dependency audit** | Dependabot alerts and security updates watch `uv.lock` for known vulnerabilities and open a pull request with the fixed version. nautilus-trader isn't covered: it comes from Nautech's index, not PyPI. |
 | **CI** | **Woodpecker CI** (v3), self-hosted with rootless Podman, with GitHub as the forge. Pull requests from forks need approval before they run. |
 
-nautilus_trader **v2** is **pinned to an exact release**, currently `2.0.0rc6.dev20260927`.
+nautilus_trader **v2** is **pinned to an exact release**, currently `2.0.0rc6.dev20260930`.
 
 That's a `nightly` wheel, not on PyPI, so the project adds Nautech's package index for this one package only and the lockfile records the exact wheel:
 
@@ -27,7 +27,7 @@ explicit = true
 nautilus-trader = { index = "nautech" }
 ```
 
-with `"nautilus-trader[visualization]==2.0.0rc6.dev20260927"` in the dependencies; the `visualization` extra brings plotly, which the tearsheet needs. CI installs from the lockfile. Nautilus is never built from source here: it needs more memory than the local machine has.
+with `"nautilus-trader[visualization]==2.0.0rc6.dev20260930"` in the dependencies; the `visualization` extra brings plotly, which the tearsheet needs. CI installs from the lockfile. Nautilus is never built from source here: it needs more memory than the local machine has.
 
 **Retention on Nautech's index** (nautilus README, "Retention policies"):
 - `develop` wheels (`.devYYYYMMDD+run`, a CI run number) keep **only the most recent build**, so the next merged commit deletes them. **Never pin one.** The earlier pin `2.0.0rc6.dev20260927+18861` was one, and CI got a 404 the next day.
