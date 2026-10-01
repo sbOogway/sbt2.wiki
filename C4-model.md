@@ -61,7 +61,7 @@ C4Container
   Rel(researcher, parent, "sbt2.backtest or sbt2 commands")
   Rel(researcher, notebook, "Explores ideas")
   Rel(parent, source, "Fetches", "HTTPS")
-  Rel(parent, child, "Spawns with a resolved run spec", "systemd-run")
+  Rel(parent, child, "Spawns, caps over systemd D-Bus, then sends a resolved run spec", "stdin JSON")
   Rel(parent, config, "Reads")
   Rel(parent, settings, "Reads")
   Rel(parent, userpkg, "Reads strategy metadata")
@@ -263,7 +263,7 @@ C4Deployment
     Deployment_Node(session, "User session", "systemd --user") {
       Container(parent, "sbt2 parent process", "Python", "Python API or CLI, orchestration")
       Container(notebook, "Notebook", "Jupyter")
-      Deployment_Node(scope, "Transient scope, one per run", "systemd-run --user --scope, cgroup MemoryMax, MemorySwapMax=0") {
+      Deployment_Node(scope, "Transient scope, one per run", "systemd --user transient scope via D-Bus StartTransientUnit, cgroup MemoryMax, MemorySwapMax=0") {
         Container(child, "Backtest process", "Python + nautilus_trader 2.0.0rc6.dev20260927")
       }
     }

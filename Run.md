@@ -70,34 +70,33 @@ A batch is any list of run specs: parts, parameters, symbols, strategies or an o
 | `sources` | The data source a venue profile names, by name, for pre-flight. |
 | `folders` | The `raw/` and `catalog/` folders pre-flight fetches into. |
 | `settings` | The `RunSettings` each child's `execute` gets. |
-| `launcher` | Starts each child (see below). |
+| `launcher` | Caps each child's memory (see below). |
 | `memory` | `Memory(budget, per_run)`, in bytes (see *Run settings*). |
 
 `progress` hears `planned(runs)` once and `finished(run_id)` as each run ends; `sbt2 run` shows it as a progress bar.
 
-**The child** is `python -m sbt2.run`. The parent writes its order to the child's stdin as one JSON document: the run_id and batch id, its own `sys.path`, the resolved spec as its hashed document plus its `source`, the known gaps as `Gap` strings, the store's locator, the run settings and the error file. The child puts `sys.path` in place first, so it imports the strategy the same way the parent did, then rebuilds the spec with `ResolvedRunSpec.from_document`, the gaps with `Gap.from_str` and the store with `open_store`. Nothing is unpickled, so ruff's `S301` stays on. The child inherits the parent's stdout and stderr, so its logs and nautilus's show up live; `--log-file` gets the parent's records only. On an error the child writes it to a file the parent reads, so the batch's error carries the child's own message.
+**The child** is `python -m sbt2.run`, which `batch` starts itself with that literal command, so ruff's `S603` stays on. It waits on stdin for its order. The parent writes its order to the child's stdin as one JSON document: the run_id and batch id, its own `sys.path`, the resolved spec as its hashed document plus its `source`, the known gaps as `Gap` strings, the store's locator, the run settings and the error file. The child puts `sys.path` in place first, so it imports the strategy the same way the parent did, then rebuilds the spec with `ResolvedRunSpec.from_document`, the gaps with `Gap.from_str` and the store with `open_store`. Nothing is unpickled, so ruff's `S301` stays on. The child inherits the parent's stdout and stderr, so its logs and nautilus's show up live; `--log-file` gets the parent's records only. On an error the child writes it to a file the parent reads, so the batch's error carries the child's own message.
 
-**The launcher** is an interface: `check()` before pre-flight, `start(run_id, command, memory_max)`, and `out_of_memory(run_id)` after a child fails. `SystemdScope` is the real one (see *Memory cap*). Tests use a plain subprocess with no cap, so the CLI and golden tests run in CI, where there is no systemd.
+**The launcher** is an interface: `check()` before pre-flight, `cap(run_id, pid, memory_max)` once the child is running, and `out_of_memory(run_id)` after a child fails. `batch` sends a child its order only after `cap` returns, so the child does no work uncapped; if `cap` fails, the child is terminated with the rest. `SystemdScope` is the real one (see *Memory cap*). Tests use a launcher that leaves the child uncapped, so the CLI and golden tests run in CI, where there is no systemd.
 
 **On a failure**, the other running children get SIGTERM, then SIGKILL after 5 s, and runs not yet started never start.
 
 ### Memory cap
 
-Each child runs in its own transient systemd scope, named after its run:
+Each child runs in its own transient systemd scope, named after its run. `SystemdScope` talks to the user's systemd over its D-Bus session bus, with [jeepney](https://pypi.org/project/jeepney/), and runs no subprocess:
 
-```
-systemd-run --user --scope --quiet --unit=sbt2-{run_id} \
-  --property=MemoryMax={memory.per_run} --property=MemorySwapMax=0 \
-  <child command>
-```
+- **`cap`** calls `StartTransientUnit` on `org.freedesktop.systemd1.Manager` for `sbt2-{run_id}.scope`, mode `fail`, with the properties `PIDs=[pid]`, `MemoryMax={memory.per_run}` and `MemorySwapMax=0`. It returns once the unit's start job reports `done` in the `JobRemoved` signal, and raises on any other job result.
+- **`out_of_memory`** reads the scope's `Result` and, unless it is `success`, resets the scope with `ResetFailedUnit`. A scope that is already gone reads as `success`.
+- **`check`** opens the session bus and reads the manager's `Version`, and raises `NoUserSessionError` when either fails.
 
-What `systemd-run` does, pinned in [[Quality]]:
+What systemd does, pinned in [[Quality]]:
 
 - **Over the cap**, the kernel kills the child with SIGKILL, and the parent sees return code −9. The scope's `Result` is `oom-kill`, which tells an out-of-memory kill apart from any other SIGKILL; `batch` reads it and raises the out-of-memory error.
 - **`MemorySwapMax=0` is required.** With `MemoryMax` alone, a child over the cap spills into swap and keeps running.
-- **Under the cap**, the child runs normally and its scope disappears when it exits.
-- **A killed scope stays loaded** as a failed unit until `systemctl --user reset-failed sbt2-{run_id}.scope`. `batch` reads `Result` first, then resets it.
-- **Without a user session bus** (no `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR`, as in CI and most containers), `systemd-run --user` exits 1 and never starts the child. That is why `batch` checks for the session up front. There is no fallback: an address-space rlimit counts virtual memory, and an empty nautilus engine reserves 2.6 GB of it for 196 MB resident, so it can't serve as a cap.
+- **A PID is in the scope once its start job is done**, so a child blocked on stdin until `cap` returns does all its work under the cap.
+- **Under the cap**, the child runs normally and its scope disappears a few milliseconds after it exits.
+- **A killed scope stays loaded** as a failed unit until `ResetFailedUnit` resets it. `batch` reads `Result` first, then resets it.
+- **Without a user session bus** (no `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR`, as in CI and most containers), no D-Bus connection opens: jeepney raises `KeyError` for the missing address. That is why `batch` checks for the session up front, before it starts any child. There is no fallback: an address-space rlimit counts virtual memory, and an empty nautilus engine reserves 2.6 GB of it for 196 MB resident, so it can't serve as a cap.
 
 **Cost of a fresh process**, measured once on a 20-core machine by timing each step in a new process (median of 10):
 

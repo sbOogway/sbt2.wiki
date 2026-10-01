@@ -9,7 +9,7 @@ Parked on purpose. Not forgotten.
 | Paper extraction | Designed on [[Paper extraction]]; outside sbt2 and in no milestone. |
 | Multi-strategy accounts | Several strategies sharing one account. |
 | More asset classes and data sources | Added as plug-ins; see [[Asset classes]] and [[Data sources]]. |
-| systemd in CI | The CI image has no `systemd-run` and no user session, so the `systemd` tests run only locally (see [[Quality]]). Running them in CI needs an image that boots systemd and an agent that starts containers with a writable cgroup (`podman run --systemd=always`). |
+| systemd in CI | The CI image has no systemd user session or session bus, so the `systemd` tests run only locally (see [[Quality]]). Running them in CI needs an image that boots systemd and an agent that starts containers with a writable cgroup (`podman run --systemd=always`). |
 
 ## Open verification items
 

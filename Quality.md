@@ -67,17 +67,18 @@ Findings from these tests that the design depends on:
 
 ## systemd characterization tests
 
-They pin how `systemd-run --user --scope` caps a run's memory, which `batch` relies on (see *Memory cap* in [[Run]]). They live in `tests/characterization/systemd/` under the `characterization` and `systemd` markers. They're excluded by default and in CI, because they need `systemd-run` and a systemd user session, which the CI container has neither of: `uv run pytest -m systemd`.
+They pin how a transient systemd scope, started over D-Bus with `StartTransientUnit` around a running PID, caps a run's memory, which `batch` relies on (see *Memory cap* in [[Run]]). They talk to systemd with jeepney, as `SystemdScope` does. They live in `tests/characterization/systemd/` under the `characterization` and `systemd` markers. They're excluded by default and in CI, because they need a systemd user session and its D-Bus session bus, which the CI container doesn't have: `uv run pytest -m systemd`.
 
-`tests/run/test_systemd_scope.py` runs `batch` itself on `SystemdScope`, under the `systemd` marker too: a run under its cap is stored, a run over it raises `OutOfMemoryError`, and its scope is reset. Its no-session test isn't marked, and runs in CI. Every other `batch`, CLI and golden test starts its children as plain subprocesses, without a cap.
+`tests/run/test_systemd_scope.py` runs `batch` itself on `SystemdScope`, under the `systemd` marker too: a run under its cap is stored, a run over it raises `OutOfMemoryError`, and its scope is reset. Its no-session test isn't marked, and runs in CI. Every other `batch`, CLI and golden test leaves its children uncapped, and some replace the batch's private spawn of a child with scripted commands.
 
 | Pinned behavior | Protects |
 |---|---|
 | A child over `MemoryMax` with `MemorySwapMax=0` is killed with SIGKILL (return code −9), and its scope's `Result` is `oom-kill` | The out-of-memory error in [[Run]] |
-| A child under the cap runs to completion, and its scope disappears | Runs within their cap are unaffected |
-| A killed scope stays loaded until `reset-failed` | `batch` reading `Result`, then resetting |
+| A PID placed into a scope by `StartTransientUnit` is in the scope's cgroup once the start job reports `done` | `batch` sending the order only after `cap` returns |
+| A child under the cap runs to completion, and its scope disappears within 5 s | Runs within their cap are unaffected |
+| A killed scope stays loaded until `ResetFailedUnit` | `batch` reading `Result`, then resetting |
 | With `MemoryMax` alone, a child over the cap survives by swapping (skipped on hosts without swap) | `MemorySwapMax=0` in `batch` |
-| Without a user session bus, `systemd-run --user` exits 1 and never starts the child | The up-front session check in `batch` |
+| Without a user session bus, jeepney opens no connection and raises `KeyError` | The up-front session check in `batch` |
 
 ## Golden-run tests
 
