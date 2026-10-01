@@ -36,6 +36,8 @@ with `"nautilus-trader[visualization]==2.0.0rc6.dev20260927"` in the dependencie
 
 A published sbt2 can't carry this index to its users, so releases to PyPI need a stable nautilus from PyPI (see [[Library]]). A nightly pin also expires. Before it ages out, move to a PyPI release, or bump to a newer nightly through the upgrade steps below.
 
+The `nautilus-bump` step of the live pipeline opens a `build(deps)` pull request whenever Nautech publishes a newer nightly (never a develop build), so CI checks the upgrade before the pinned nightly ages out. Dependabot can't: it doesn't read the explicit index and can't tell nightlies from develop builds.
+
 Upgrading: release candidates still change the API (rc5 → rc6 renamed methods and fee-model arguments), so upgrades are deliberate. Bump the pin, run `uv run pytest -m characterization` first, then the golden-run tests (`uv run pytest -m golden`). A golden run includes funding, so a nautilus change to funding settlement fails CI.
 
 ## Nautilus characterization tests
