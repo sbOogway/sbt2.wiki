@@ -10,7 +10,8 @@ The **output sink** is an interface, called once at the end of the run: `write_e
 
 ## store
 
-A `ResultStore` **interface**, so the backend can be swapped without touching other code. It covers:
+A `ResultStore` **abstract base class**, so the backend can be swapped without touching other code. It covers:
+- a **locator**: `locator()` describes where the store lives as JSON with its `kind` (`{"kind": "parquet", "root": "..."}`), and `open_store(locator)` reopens it through an explicit registry of the store classes, which fails with `UnknownStoreError` on an unknown kind; a run child reopens its store this way (see [[Run]]);
 - **sinks** for new runs, under the `RunIds` the caller gives: a run_id (`batch` picks a uuid7) or a fresh one, and the batch id of the `batch` call the run belongs to, if any; a sink's `finalize` computes the headline metrics and writes the run's **summary** last;
 - a run's **folder**, known before the run starts, so a failed run's error can name it;
 - **queries**: list the finished runs with `runs(where)`, oldest first, where a `RunFilter` keeps those matching each field given (`strategy`, its import path; `part`; `batch`, the batch id; `run_ids`, a tuple of run ids, empty matching no run), filtered in the query so only the matching summaries are read; a run's resolved spec, finished or not; load a run's equity, fills, positions, carry ledger or summary; load a finished run **whole** with `stored_run(run_id)`, a `StoredRun` holding its spec, rebuilt from the stored document by `ResolvedRunSpec.from_document`, its `RunTables` and its known gaps parsed back into `Gap`s, which `priced(catalog)` turns into the `PricedRun` the tearsheet takes (a run without a summary fails with `MissingTableError`); and **delete**, which removes a failed run's partial folder too.

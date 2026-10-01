@@ -111,7 +111,9 @@ Details in [[Library]].
 | Benchmark is strategy metadata, not in the run spec | It doesn't change the backtest, so it mustn't change the hash. |
 | Optional, per-strategy benchmarks | A single forced benchmark misleads for market-neutral strategies. |
 | `results` owns RunOutput and the output sink interface | `run` already depends on `results` for sinks, so no shared-types module is needed. |
-| `ResultStore` interface; parquet + DuckDB by default | The backend can be swapped later; DuckDB queries the parquet directly. |
+| `ResultStore` abstract base class; parquet + DuckDB by default | The backend can be swapped later; DuckDB queries the parquet directly. |
+| A store travels as a JSON locator, reopened through an explicit registry | A run child needs the parent's store, and a locator (`{"kind": "parquet", "root": ...}`) carries it in the child's JSON order without pickling. Replaces a store that had to pickle. |
+| The run child's order is one JSON document on its stdin | No pickle is loaded anywhere, so ruff's `S301` stays on. The spec travels as its hashed document plus its `source`, which `ResolvedRunSpec.from_document` rebuilds equal to the parent's. Replaces two pickles, `sys.path` and the order. |
 | Index is a DuckDB view over per-run `summary.parquet` files, written last by the sink | No single writer, no parent-side index step, nothing to keep in sync on delete. A run without a summary didn't finish. |
 | A failed run crashes the program; no retries or cleanup | Simple, and failures are never hidden. The failed run has no summary, so it isn't listed; any run can be deleted. |
 | Asset classes run separately, one settlement currency per account | Avoids FX conversion and mixed trading calendars. |

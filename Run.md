@@ -66,7 +66,7 @@ A batch is any list of run specs: parts, parameters, symbols, strategies or an o
 
 | Field | What it is |
 |---|---|
-| `store` | The `ResultStore` each child opens its sink from. It must pickle. |
+| `store` | The `ResultStore` each child reopens from its locator and opens its sink from. |
 | `sources` | The data source a venue profile names, by name, for pre-flight. |
 | `folders` | The `raw/` and `catalog/` folders pre-flight fetches into. |
 | `settings` | The `RunSettings` each child's `execute` gets. |
@@ -75,7 +75,7 @@ A batch is any list of run specs: parts, parameters, symbols, strategies or an o
 
 `progress` hears `planned(runs)` once and `finished(run_id)` as each run ends; `sbt2 run` shows it as a progress bar.
 
-**The child** is `python -m sbt2.run`. The parent writes two pickles to its stdin: its own `sys.path`, so the child imports the strategy the same way the parent did, then the order (run_id, batch id, resolved spec, known gaps, store, run settings). Nautilus's enums don't pickle, so sbt2 pickles them by name, and an asset profile as a lookup of its registered profile. Every one of these reducers lives in `sbt2.pickling`, and the `sbt2` package registers them once on import, so the parent, the child and any user code that pickles a spec get them all. A new nautilus enum in a spec or a store gets its reducer there. The child inherits the parent's stdout and stderr, so its logs and nautilus's show up live; `--log-file` gets the parent's records only. On an error the child writes it to a file the parent reads, so the batch's error carries the child's own message.
+**The child** is `python -m sbt2.run`. The parent writes its order to the child's stdin as one JSON document: the run_id and batch id, its own `sys.path`, the resolved spec as its hashed document plus its `source`, the known gaps as `Gap` strings, the store's locator, the run settings and the error file. The child puts `sys.path` in place first, so it imports the strategy the same way the parent did, then rebuilds the spec with `ResolvedRunSpec.from_document`, the gaps with `Gap.from_str` and the store with `open_store`. Nothing is unpickled, so ruff's `S301` stays on. The child inherits the parent's stdout and stderr, so its logs and nautilus's show up live; `--log-file` gets the parent's records only. On an error the child writes it to a file the parent reads, so the batch's error carries the child's own message.
 
 **The launcher** is an interface: `check()` before pre-flight, `start(run_id, command, memory_max)`, and `out_of_memory(run_id)` after a child fails. `SystemdScope` is the real one (see *Memory cap*). Tests use a plain subprocess with no cap, so the CLI and golden tests run in CI, where there is no systemd.
 
