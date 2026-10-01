@@ -9,7 +9,7 @@ v1 had no lint, no type checking and no CI. v2 has all of them from day one.
 | **Nautilus characterization tests** | Pin every nautilus behavior the design relies on, so a wheel upgrade names the assumption it broke. See *Nautilus characterization tests* below. |
 | **Funding round-trip test** | The hand-written funding-rate file must stream back through a `BacktestNode` as the same `FundingRateUpdate`s and settle the expected payment. See [[Data]]. Part of the characterization tests. |
 | **Book verification** | Replayed L2 deltas must match the next snapshot. See [[Data]]. |
-| **Lint + type checking** | ruff and a type checker, enforced. |
+| **Lint + type checking** | ruff, pyright and import-linter, enforced by pre-commit hooks that CI runs. Beyond its defaults, ruff enforces the function rules of `AGENTS.md`: at most three arguments, no boolean flag arguments, no commented-out code and a complexity cap. The Typer commands in `cli.py` and pytest tests, whose fixtures arrive as arguments, are exempt from the argument limit. |
 | **CI** | **Woodpecker CI** (v3), self-hosted with rootless Podman, with GitHub as the forge. Pull requests from forks need approval before they run. |
 
 nautilus_trader **v2** is **pinned to an exact release**, currently `2.0.0rc6.dev20260927`.
