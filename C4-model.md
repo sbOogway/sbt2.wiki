@@ -146,9 +146,12 @@ C4Component
       Component(preflight, "preflight", "Python", "Fetch missing data, coverage, instrument type, test lock")
     }
     Boundary(mresults, "results", "module") {
-      Component(store, "store", "ResultStore interface", "Sinks, summaries, index view, queries, delete")
-      Component(report, "report", "Python", "Report object, nautilus tearsheets plus sbt2 panels, comparisons, benchmarks")
-      Component(metrics, "metrics", "functions", "Returns, risk, trades, costs; exposure valued at catalog prices")
+      Component(store, "store", "ResultStore interface", "Sinks, summaries, index view, queries, delete; the parquet store; the store registry")
+      Component(report, "report", "Python", "Report object, nautilus tearsheets plus sbt2 panels")
+      Component(comparisons, "comparisons", "functions", "Parts of a run, degradation, batch tables")
+      Component(costs, "costs", "functions", "Cost waterfall, exposure, holding time, turnover")
+      Component(pricing, "pricing", "Python", "Priced runs, valuation prices on the equity grid, benchmarks")
+      Component(metrics, "metrics", "functions", "Equity curves and returns, headline metrics, full statistics")
     }
     Boundary(mdata, "data", "module") {
       Component(catalogread, "catalog", "Python", "Coverage, instrument types, valuation prices for benchmarks and exposure; download and ingest for missing days")
@@ -178,8 +181,12 @@ C4Component
   Rel(store, results, "Reads, writes")
   Rel(report, store, "Loads runs")
   Rel(report, metrics, "Full metrics")
-  Rel(report, catalogread, "Benchmark prices")
-  Rel(metrics, catalogread, "Valuation prices for exposure")
+  Rel(report, costs, "Costs and exposure")
+  Rel(report, pricing, "Benchmarks")
+  Rel(cli, comparisons, "report parts, report batch")
+  Rel(comparisons, store, "Summaries")
+  Rel(costs, pricing, "Valuation prices for exposure")
+  Rel(pricing, catalogread, "Valuation prices")
 
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="2")
 ```

@@ -1,6 +1,24 @@
 # Results
 
-**What runs produced, and how they did.** Three parts: `store` (what was produced, stored), `metrics` (pure formulas) and `report` (tearsheets, comparisons, benchmarks). [[Run]] writes; `api`, `optimise`, the [[CLI]] and notebooks read. Results never runs backtests.
+**What runs produced, and how they did.** Its parts: `store` (what was produced, stored), `metrics` (pure formulas), `pricing` (valuing a run from the catalog, and benchmarks), `costs` (costs and exposure), `comparisons` (across runs) and `report` (tearsheets). [[Run]] writes; `api`, `optimise`, the [[CLI]] and notebooks read. Results never runs backtests.
+
+## Layout
+
+`sbt2.core.results` is the module's only public interface; everything outside it imports from there. Inside, each concern is a subpackage behind a small `__init__`, and the subpackages import each other only through it, by one import-linter `protected` contract each:
+
+```
+results/
+  __init__.py       the public interface
+  metrics/          Segment and RunTables, equity curves and returns (curves), the headline metrics (headline), the full statistics and benchmark statistics (full), feeding nautilus's analyzers (analyzers), money columns (money) and closed trades (trades)
+  pricing/          PricedRun, Market and on_grid (market), the benchmarks and build_benchmark (benchmarks)
+  costs/            CostsAndExposure and its records (records), the book and slices behind them (book), costs_and_exposure (activity)
+  store/            ResultStore, RunIds, RunFilter, StoredRun and their errors (base), OutputSink and Reports (sink), open_store and the store registry (__init__)
+    parquet/        ParquetResultStore (store), its sink and the summary schema (sink), table I/O (tables)
+  comparisons.py    compare_parts, degradation, batch_table
+  report/           tearsheet (sheet) and sbt2's tearsheet panels (panels)
+```
+
+The tearsheet's module is `sheet`, so that it doesn't shadow the function `tearsheet` its package exports. The layering runs one way, by an import-linter `layers` contract, from the top: `report`, `comparisons`, `store` and `costs`, `pricing`, `metrics`; each imports only those below it, and `store` and `costs` don't import each other. `store` sits above `pricing` because `StoredRun.priced` builds a `PricedRun`.
 
 ## RunOutput and the output sink
 
@@ -31,7 +49,7 @@ Rules:
 
 ## metrics
 
-**Formulas over a stored run.** Equity, fills, positions, the carry ledger and a calendar in; numbers out. Only exposure reads anything else: the valuation prices in the catalog. Used by the sink's `finalize` for the headline metrics in the summary and by `report` for the full set.
+**Formulas over a stored run.** Equity, fills, positions, the carry ledger and a calendar in; numbers out. Only costs and exposure, in `costs`, read anything else: the valuation prices in the catalog, through `pricing`. Used by the sink's `finalize` for the headline metrics in the summary and by `report` for the full set.
 
 - Built on **mark-to-market equity** from nautilus's portfolio snapshots, forward-filled onto the run's equity grid, never realized PnL alone.
 - Computed over the **part's dates only**. Warm-up is excluded.
@@ -93,15 +111,15 @@ Tearsheets and comparisons are generated **on demand**, never automatically afte
   - **Panels:** nautilus's equity (with the benchmark overlaid under its class name when one is given), drawdown, monthly returns heatmap, returns distribution and yearly returns; then sbt2's own: the rolling Sharpe over 60 daily returns annualized by `sqrt(days_per_year)`, the cost waterfall (gross → fees → carry → net) and a per-instrument breakdown table, one row per traded instrument with its net PnL, fees, carry, turnover, time in market, fill count and win rate. The grid is five rows of two.
   - **Custom panels** go in through `register_tearsheet_chart` and are placed with `TearsheetCustomChart`, whose `args` reach the renderer; `register_chart` registers only standalone figures, which the tearsheet rejects. The rolling Sharpe is sbt2's because `create_tearsheet_from_stats` takes no `period` and nautilus's panel hardcodes `TRADING_DAYS_PER_YEAR = 252`.
   - Resolving the strategy's default benchmark is `sbt2 report`'s job; `tearsheet` overlays only the one it is given.
-- **Comparisons**, built from the index, since nautilus has none across runs:
+- **Comparisons**, in `comparisons`, built from the index, since nautilus has none across runs:
   - `compare_parts(store, run_id)`: the summaries of the runs sharing the run's strategy, parameters, instruments and split, one per part, indexed by part in split order. A rerun part shows its latest run; a part never run is absent.
   - `degradation(parts)`: one row per headline metric, one column per compared part, then the change from train to validation and from validation to test, as a difference and as a percentage of the earlier part. The percentage is left empty when that base is zero or negative, where it would mislead; a change needs both of its parts.
   - `batch_table(store, batch_id)`: one row per run of the batch, by run_id, with only the strategy, parameter and instrument columns whose values vary across the batch, then the headline metrics. An unknown batch fails with `UnknownBatchError`.
 - **Walk-forward heatmap:** candidates or parameter sets against windows, each cell the out-of-sample score, so a result that holds in one window only stands out ([nieledran/backtesting-engine](https://github.com/nieledran/backtesting-engine)'s `wfo-batch` verdict heatmap). Arrives with walk-forward in M10 (see [[Deferred]]).
 
-### Benchmarks
+## Benchmarks
 
-Optional and **chosen per strategy**: the strategy declares a default in its metadata (`benchmark = BuyAndHold()`, see [[Strategy]]), and `sbt2 report tearsheet --benchmark` can override it. The benchmark is not part of the run spec, because it doesn't change the backtest. A market-neutral strategy compared against a long-only index would be misleading.
+In `pricing`, next to the priced run whose market they read. Optional and **chosen per strategy**: the strategy declares a default in its metadata (`benchmark = BuyAndHold()`, see [[Strategy]]), and `sbt2 report tearsheet --benchmark` can override it. The benchmark is not part of the run spec, because it doesn't change the backtest. A market-neutral strategy compared against a long-only index would be misleading.
 
 A benchmark is a `Benchmark`, an abstract base class whose `returns(run)` builds its value on the equity grid of a `PricedRun` and returns one return per grid step, like the run's own. The variants:
 - **`BuyAndHold(instrument=None)`**: one instrument, the run's first when none is named, held by the asset class's **buy-and-hold convention** (see [[Asset classes]]). For crypto perps: the mark-price series, no funding, the taker rate of the run's venue fee model paid once on entry.

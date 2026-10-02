@@ -14,7 +14,7 @@ Everything on this page is `sbt2.core`, in the `sbt2-core` distribution; module 
 | [[Spec]] | what to run and on which dates | parse and expand spec files, **resolve and hash**, splits, venue profiles |
 | [[Strategy]] | the strategy base | the thin base over nautilus's `Strategy` (metadata, search space, bar subscriptions, warm-up gate), strategy loading and parameter resolution, the drawdown guard |
 | [[Run]] | executing backtests | pre-flight (fetching missing data, checks, the test lock), `execute` (one backtest in-process: the engine), `batch` (fresh processes, the launcher, parallelism) |
-| [[Results]] | stored runs | `RunOutput` and the output sink, the `ResultStore` interface and backend, metrics, the `Report`, tearsheets and benchmarks |
+| [[Results]] | stored runs | `store` (`RunOutput` and the output sink, the `ResultStore` interface and its parquet backend), `metrics`, `pricing` (priced runs and benchmarks), `costs` (costs and exposure), `comparisons`, `report` (the `Report` and tearsheets) |
 | `optimise` | nothing | the optimiser interface, grid search, objectives; runs its candidates through `run.batch` |
 | `api` | nothing | `sbt2.core.backtest`: the one core both front-ends call |
 | [[CLI]] | nothing | thin commands over `api` and `data` |
