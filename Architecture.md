@@ -138,18 +138,36 @@ sbt2/server/
 ├── routing.py     Router, Handler, Outbox and offloaded
 ├── connection.py  one client's session: the Hello gate, a task per request, the outgoing queue
 ├── server.py      Server and Settings: the Hello route, health and auth before the upgrade
+├── results/       the results area: routes(root) and its private encoding, chunking and tearsheet cache
 ├── transport/     the Transport, Channel and Endpoint interfaces, and WebsocketsTransport
 └── cli.py         the sbt2-server command (see [[CLI]])
 ```
 
 - **Transport:** binary WebSocket frames, one envelope per frame, in plain `ws://`: TLS ends at the reverse proxy in front of the server. The `websockets` library (asyncio) serves them behind abstract base classes of the server's own: a `Transport` serves an `Endpoint` on an address, and hands it each upgraded connection as a `Channel` (its frames, `send`, `close`). A faster library, such as `picows`, would replace `WebsocketsTransport` by implementing them, if profiling ever shows the socket layer matters. Only `sbt2.server.transport` imports its internals.
 - **Before the upgrade:** `GET /health` is answered `200 OK` on the same port, with no token. Any other request must carry `Authorization: Bearer <token>` with the server's one API token, `SBT2_SERVER_TOKEN`, or gets HTTP 401; the token is meant for one user or a trusted team. A handshake that doesn't ask for the subprotocol `sbt2.v1` gets HTTP 400.
-- **Hello first:** until a connection's first `Hello`, any other request gets `Error INVALID_MESSAGE` with its `request_id`; the connection stays open, and is usable once `Hello` arrives. `Hello` is answered with `Welcome`: `server_version` is the `sbt2-server` package version, `capabilities` the areas served (none yet). A repeated `Hello` gets `Welcome` again.
-- **Routing:** the router is an explicit registry from a body's field name in `ClientMessage` to its handler, `async def handler(request: ClientMessage, outbox: Outbox) -> ServerMessage`; the router sets the reply's `request_id` to the request's. The server registers `hello` itself; each area adds its handlers with `Server(settings, routes={...})`, so the server knows no area. A route for a name that isn't a body of `ClientMessage` fails when the router is built (`UnknownBodyError`).
+- **Hello first:** until a connection's first `Hello`, any other request gets `Error INVALID_MESSAGE` with its `request_id`; the connection stays open, and is usable once `Hello` arrives. `Hello` is answered with `Welcome`: `server_version` is the `sbt2-server` package version, `capabilities` the areas the server was built with; `sbt2-server` serves `CAPABILITY_RESULTS`. A repeated `Hello` gets `Welcome` again.
+- **Routing:** the router is an explicit registry from a body's field name in `ClientMessage` to its handler, `async def handler(request: ClientMessage, outbox: Outbox) -> ServerMessage`; the router sets the reply's `request_id` to the request's. The server registers `hello` itself; each area adds its handlers and capability with `Server(settings, routes, capabilities)`, so the server knows no area; the `sbt2-server` command is where the areas are put together. A route for a name that isn't a body of `ClientMessage` fails when the router is built (`UnknownBodyError`).
 - **Errors, never a dropped connection:** a frame that isn't a `ClientMessage`, or a text frame, gets `INVALID_MESSAGE` with `request_id = 0`; a request without a body `INVALID_MESSAGE`; `request_id = 0` `INVALID_ARGUMENT`; a body without a handler `UNIMPLEMENTED`; a handler that raises `INTERNAL`, with a generic message: the traceback goes to the server's log only. The connection stays open in every case.
 - **The event loop never blocks:** each request runs in a task of its own, so a slow one holds up neither the next request nor other connections. A handler runs file, store or CPU-heavy work off the loop: `offloaded(fn)` is `fn` run through `asyncio.to_thread`; backtests run in their own processes (see [[Run]]).
-- **Bounded outgoing queue:** replies and pushes (`Outbox.push`, which never waits) go through one queue per connection, of `Settings.queue_size` messages (256 by default). A client that falls that far behind is closed with WebSocket code 1013 (try again later), so a slow client can't grow the server's memory.
+- **Bounded outgoing queue:** replies and pushes go through one queue per connection, of `Settings.queue_size` messages (256 by default). A push (`Outbox.push`) never waits: a client that falls that far behind is closed with WebSocket code 1013 (try again later), so a slow client can't grow the server's memory. A reply and the chunks before it (`Outbox.send`) wait for room in the queue instead, so a long answer slows to the client's pace; a disconnect cancels the waiting request and releases what it holds.
+- **Chunked replies:** an answer too large for one envelope comes as numbered chunks sharing the request's `request_id`: each body has an `index` from 0 and a `last` flag set on the final one only, and every whole `ServerMessage` serializes to at most 1 MiB. An empty answer is still one chunk with `last` set. A failure after some chunks ends the answer with an `Error` for the same `request_id`, and the chunks before it are void.
 - **One replica, one worker:** one process serves every connection on one event loop.
+
+### Results area
+
+`sbt2.server.results.routes(root)` answers the browsing requests of `results.proto` from the data root's store, through sbt2-core's public results API only (`store_at`, `RunFilter`, `full_metrics`, `equity_curve`, `tearsheet`); every store query, parquet read, calculation and rendering runs through `offloaded`.
+
+| Request | Answer |
+|---|---|
+| `ListRuns` | `RunList` chunks of `RunSummary`, the finished runs `RunFilter` selects, oldest first. A `run_ids` left out selects every run; present and empty, none. |
+| `GetRun` | One `RunSummary`: the stored summary, with its headline metrics as decimal strings. |
+| `GetMetrics` | `Metrics` chunks: each of `full_metrics`' groups, the per-instrument PnL statistics and the probabilistic Sharpe ratio. An undefined value (none, NaN, infinite) is left out, never sent as zero. |
+| `GetSeries` | `Series` chunks whose bytes, joined, are one Arrow IPC stream. `EQUITY` is the equity curve the metrics use, on the run's grid: columns `ts_event`, `currency`, `total_equity`. `FILLS` is the stored fills table as written, indexed by `client_order_id`; a run without fills sends an empty table with its columns. |
+| `GetTearsheet` | `Tearsheet` chunks whose bytes, joined, are the UTF-8 HTML `sbt2 report tearsheet` writes. |
+
+- **Benchmarks:** a tearsheet is drawn against the strategy's default benchmark unless the request picks `NONE`, `BUY_AND_HOLD` (on its `instrument_id`, else the run's first instrument) or `EQUAL_WEIGHT`, as the CLI's `--benchmark` does; external files are the CLI's only. When the benchmark's strategy or prices are missing the request fails; the server never falls back to no benchmark.
+- **Tearsheet cache:** each rendered tearsheet is kept in the run's folder, under `tearsheets/`, one file per benchmark choice and `sbt2-server` version, since a finished run never changes. It is rendered to a temporary file beside it and renamed into place, so a failed render leaves no file behind, and concurrent requests for the same tearsheet render it once.
+- **Errors:** an unknown or malformed run id, a missing table or missing prices are `NOT_FOUND`; an unset series kind or a benchmark choice that doesn't fit (an instrument on anything but `BUY_AND_HOLD`, an instrument id that doesn't parse) `INVALID_ARGUMENT`; one record larger than an envelope `RESOURCE_EXHAUSTED`. Messages never name server paths.
 
 ## Key concepts
 

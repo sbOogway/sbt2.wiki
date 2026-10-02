@@ -21,10 +21,11 @@
 
 | Option | What it does |
 |---|---|
+| `--data PATH` | The data root whose runs the server serves, reading `PATH/results` and pricing tearsheets from `PATH/catalog`. Default `$SBT2_DATA`; required, with no fallback to the working directory: without either, `sbt2-server` exits with status 2. |
 | `--host HOST` | The address to bind. Default `$SBT2_SERVER_HOST`, else `127.0.0.1`. |
 | `--port PORT` | The port to listen on, for WebSocket and `GET /health`. Default `$SBT2_SERVER_PORT`, else `8765`. |
 
-The API token comes only from `SBT2_SERVER_TOKEN`, never from an option, so it stays out of the process list. It is required: without it, `sbt2-server` exits with status 2, naming the variable. The server logs to stderr at `INFO`. `--data` and `--config` come with the areas that need them.
+The API token comes only from `SBT2_SERVER_TOKEN`, never from an option, so it stays out of the process list. It is required: without it, `sbt2-server` exits with status 2, naming the variable. The server logs to stderr at `INFO`. `--config` comes with the area that needs it.
 
 ## Options
 

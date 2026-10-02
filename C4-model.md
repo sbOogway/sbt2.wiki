@@ -234,7 +234,7 @@ C4Component
 
 ## 3d. Components: server
 
-The server's connections, before any area. Each area plugs in as routes. See *Server* on [[Architecture]].
+The server's connections and its areas. Each area plugs in as routes; results is the first. See *Server* on [[Architecture]].
 
 ```mermaid
 C4Component
@@ -244,13 +244,14 @@ C4Component
   System_Ext(proxy, "Reverse proxy", "Terminates TLS")
 
   Container_Boundary(server, "sbt2-server") {
-    Component(cli, "cli", "typer", "sbt2-server: host, port, the token from SBT2_SERVER_TOKEN")
+    Component(cli, "cli", "typer", "sbt2-server: data root, host, port, the token from SBT2_SERVER_TOKEN; puts the areas together")
     Component(transport, "transport", "Transport, Channel, Endpoint; websockets", "Binary frames on ws://, the sbt2.v1 subprotocol")
     Component(endpoint, "server", "Server, Settings", "GET /health, the bearer token before the upgrade; one connection per channel")
     Component(auth, "auth", "BearerToken", "Constant-time token check")
     Component(connection, "connection", "Python", "Hello gate, a task per request, bounded outgoing queue, 1013 on overflow")
     Component(router, "routing", "Router", "Body name to handler; request_id, Error codes")
     Component(handlers, "handlers", "async functions", "Hello to Welcome; each area's routes; blocking work through offloaded")
+    Component(results, "results", "routes(root)", "Run lists, summaries, metrics, Arrow series and cached tearsheets, in chunks of at most 1 MiB")
   }
 
   Rel(gui, proxy, "wss://")
@@ -262,6 +263,9 @@ C4Component
   Rel(connection, router, "Each request")
   Rel(router, handlers, "Calls")
   Rel(handlers, connection, "Pushes through the outbox")
+  Rel(cli, results, "Data root")
+  Rel(router, results, "Results requests")
+  Rel(results, connection, "Sends chunks through the outbox")
 
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
 ```

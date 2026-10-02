@@ -138,7 +138,8 @@ Terms used across this wiki, grouped by topic.
 | **API token** | The one secret, `SBT2_SERVER_TOKEN`, a client presents as `Authorization: Bearer <token>` on the WebSocket handshake; without it the upgrade gets HTTP 401. See [[Architecture]]. |
 | **Subprotocol (`sbt2.v1`)** | The WebSocket subprotocol a client must ask for on the handshake; without it the upgrade gets HTTP 400. |
 | **Route / handler** | A body's field name in `ClientMessage` and the async function the server's router sends that body to; an area adds its routes to the server. |
-| **Outbox** | Where a handler pushes the messages a request causes besides its reply, through the connection's bounded outgoing queue. |
+| **Outbox** | Where a handler sends the messages a request causes besides its reply, through the connection's bounded outgoing queue: `push` never waits, `send` waits for room. |
+| **Chunked reply** | An answer split over several `ServerMessage`s with the request's `request_id`, numbered by `index` and closed by `last`, each at most 1 MiB. |
 | **Outgoing queue** | The messages waiting to be sent to one client, at most `queue_size` (256); a client that falls further behind is closed with WebSocket code 1013. |
 | **Health check** | `GET /health` on the server's port, answered `200 OK` without a token, before any WebSocket upgrade. |
 | **buf** | The protobuf tool sbt2-protocol uses to format and lint its `.proto` files and reject breaking changes against `main`. sbt2 doesn't use it. See [[Quality]]. |
