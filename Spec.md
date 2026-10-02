@@ -76,7 +76,7 @@ Spec imports the strategy here **for metadata only** (parameter schema, defaults
 
 The hash is SHA-256 over the **resolved spec as canonical JSON** (sorted keys, enums by name, decimals as strings). Machine-only fields (catalog path, `chunk_size`) and the venue profile's `source` are never part of it: they say where data is read or fetched from, not what the backtest is. v2's config objects have no JSON form, can't be pickled, and two identical configs don't compare equal; `BacktestRunConfig.id` is a random UUID. So nautilus can't hash it for us.
 
-`ResolvedRunSpec.from_document(document)` is the inverse of `to_json`: it rebuilds the spec a stored run's `spec.json` holds, with the same hash, typing the values back (instrument ids, data types, dates, the split, the asset profile, the strategy's parameters through its schema, the drawdown limit) and putting the asset profile's venue defaults back as their enum objects. `aggregated_from` is not in the document; a run that streams `Bar` data runs on candles, so it is read back from the data types. The `source` is not in the document either: a rebuilt spec has none, and `source` takes no part in comparing specs. The strategy must be importable, as for resolving.
+`ResolvedRunSpec.from_document(document)` is the inverse of `to_json`: it rebuilds the spec a stored run's `spec.json` holds, with the same hash, typing the values back (instrument ids, data types, dates, the split, the asset profile, the strategy's parameters through its schema, the drawdown limit) and putting the asset profile's venue defaults back as their enum objects. `aggregated_from` is not in the document; a run that streams `Bar` data runs on candles, so it is read back from the data types. The `source` is not in the document either: a rebuilt spec has none, and `source` takes no part in comparing specs. The strategy must be importable, as for resolving. A run stored before model kinds, whose venue names a model by import path, fails with `OutdatedRunError` ("predates model kinds"); its path is never imported or translated.
 
 Unknown or mistyped strategy parameters fail **before** anything runs, with a message listing the valid ones. Strategies are referenced by import path, so there's no registry to maintain and names can't silently collide. v1 had a duplicate registry key that made one strategy unreachable.
 
@@ -84,7 +84,16 @@ Unknown or mistyped strategy parameters fail **before** anything runs, with a me
 
 A named venue profile ships inside the package that provides it (sbt2 for `bybit_linear`, or a plug-in registered under the `sbt2.venues` entry point). It is **`BacktestVenueConfig`'s own keyword arguments written in TOML**, plus three sbt2 keys: the asset profile, named with nautilus's own enums `asset_class` (e.g. `CRYPTOCURRENCY`) and `instrument_class` (e.g. `SWAP`), and `source`, the data source that serves its instruments, from which [[Run]] fetches missing data. The keyword arguments go straight to the constructor: it already accepts enum names as strings (`oms_type = "NETTING"`), and it rejects bad values and unknown fields, so sbt2 has no venue schema, enum mapping or validation of its own. Only the asset profile's keys are converted, with nautilus's `AssetClass.from_str` and `InstrumentClass.from_str`.
 
-Some arguments take Python objects, not plain values: `fee_model`, `fill_model`, `latency_model`, `margin_model` and `modules`. v2 has no importable config for them, so the TOML names each one the way `ImportableStrategyConfig` names a strategy: an import path plus keyword arguments. There is no sbt2 registry of models.
+Some arguments take Python objects, not plain values: `fee_model`, `fill_model`, `latency_model`, `margin_model` and `modules` (a list). The TOML names each one by a **kind**, from a closed set sbt2 supports, plus the keyword arguments of its model: `{ kind = "...", config = { ... } }`. A profile never names a model by import path, so nothing that reads a profile imports a module the profile names. `spec/resolve/models.py` holds one `StrEnum` of kinds per argument, mapped to its nautilus model by an explicit registry; `sbt2.core.spec` exports the enums.
+
+| Argument | Kinds | Nautilus model |
+|---|---|---|
+| `fee_model` | `FeeModelKind.MAKER_TAKER` (`maker_taker`) | `MakerTakerFeeModel(maker_rate, taker_rate)` |
+| | `FeeModelKind.FIXED` (`fixed`) | `FixedFeeModel(commission)`, the commission as a money string such as `"1 USDT"` |
+| `fill_model` | `FillModelKind.DEFAULT` (`default`) | `DefaultFillModel(prob_fill_on_limit, prob_slippage)`; the seed goes into `random_seed` |
+| `latency_model`, `margin_model`, `modules` | none yet | |
+
+Resolving a profile builds each model once from its kind and config, as a check, and keeps the `{kind, config}` table as plain data; the run config builds them again. So a profile fails on load, before anything runs: a kind its argument doesn't have fails with `UnknownModelKindError`, listing the known ones (`known: none` for an argument without kinds); a config its model doesn't take fails with `InvalidModelConfigError`, naming the argument, the kind and nautilus's message; a model table without a `kind`, such as one naming an import path, fails with `InvalidVenueProfileError`.
 
 ```toml
 [venue.bybit_linear]
@@ -94,19 +103,19 @@ account_type      = "MARGIN"
 asset_class       = "CRYPTOCURRENCY"
 instrument_class  = "SWAP"
 source            = "bybit"
-fee_model         = { path = "nautilus_trader.execution:MakerTakerFeeModel", config = { maker_rate = "0.0002", taker_rate = "0.00055" } }
+fee_model         = { kind = "maker_taker", config = { maker_rate = "0.0002", taker_rate = "0.00055" } }
 ```
 
-It selects nautilus built-ins:
+It selects nautilus built-ins, each model through its kind:
 
 | Concern | Nautilus built-in |
 |---|---|
-| Fees | `MakerTakerFeeModel` or another fee model. Required: v2 rejects a venue without an explicit fee model, even a zero-fee one. |
-| Fills | One of nautilus's fill models (`OneTickSlippageFillModel`, `SizeAwareFillModel`, `ProbabilisticFillModel`, …). With L2 data, market orders walk the real book. |
-| Latency | `LatencyModel` |
-| Margin | `StandardMarginModel` / `LeveragedMarginModel`, or a cash account |
+| Fees | `maker_taker` or `fixed`. Required: v2 rejects a venue without an explicit fee model, even a zero-fee one. |
+| Fills | `default`, nautilus's probabilistic `DefaultFillModel`. Other nautilus fill models join the enum as new kinds. With L2 data, market orders walk the real book. |
+| Latency | none yet; nautilus's default of no latency |
+| Margin | none yet; nautilus's default margin model, or a cash account |
 | Liquidation | venue config (`liquidation_enabled`, `liquidation_trigger_ratio`, `liquidation_cancel_open_orders`), where the asset class has it; a spec's `liquidation` key overrides `liquidation_enabled` |
-| Carry | perp funding is settled by the venue itself from streamed `FundingRateUpdate`s; `modules` holds a carry module only for an asset class nautilus doesn't cover |
+| Carry | perp funding is settled by the venue itself from streamed `FundingRateUpdate`s; `modules` holds a carry module, by its kind, only for an asset class whose carry the venue doesn't settle |
 | Account | account type, settlement currency, netting or hedging, leverage, starting balance |
 
 Spec resolves the profile into the venue config; [[Run]] passes it straight to `BacktestNode`. See [[Asset classes]] for carry.
@@ -135,4 +144,4 @@ Splits are `Splitter` objects, part of the run spec, not named in config. Every 
 
 ## Errors
 
-Typed errors, all subclasses of `SpecError` (a `ValueError`): unknown spec key (listing the valid ones), unknown `risk` key (`UnknownRiskKeyError`, listing the valid ones), a drawdown limit outside (0, 1) (`DrawdownLimitError`), unknown `bars` value (`UnknownBarSourceError`), a declared bar candles can't build (`CandleBarError`), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind (a split table whose keys fit no splitter, such as fractions mixed with dates or half of either, `UnknownSplitError`), missing split, unknown part, two runs of a spec file that resolve to the same backtest (`DuplicateRunError`), an empty list (`EmptyListError`), unknown venue profile, venue profile without a `source`, fractions that aren't positive, add up to 1 or more, or leave a part empty once rounded, dates outside the period or out of order, instrument on another venue.
+Typed errors, all subclasses of `SpecError` (a `ValueError`): unknown spec key (listing the valid ones), unknown `risk` key (`UnknownRiskKeyError`, listing the valid ones), a drawdown limit outside (0, 1) (`DrawdownLimitError`), unknown `bars` value (`UnknownBarSourceError`), a declared bar candles can't build (`CandleBarError`), unknown parameter (the strategy API's `UnknownParameterError`), unknown split kind (a split table whose keys fit no splitter, such as fractions mixed with dates or half of either, `UnknownSplitError`), missing split, unknown part, two runs of a spec file that resolve to the same backtest (`DuplicateRunError`), an empty list (`EmptyListError`), unknown venue profile, venue profile without a `source` or with a model named without a `kind` (`InvalidVenueProfileError`), unknown model kind (`UnknownModelKindError`, listing the known ones), a model config its model doesn't take (`InvalidModelConfigError`), a stored run that predates model kinds (`OutdatedRunError`), fractions that aren't positive, add up to 1 or more, or leave a part empty once rounded, dates outside the period or out of order, instrument on another venue.

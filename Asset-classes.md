@@ -22,9 +22,9 @@ One run uses one asset class and one settlement currency. The run's asset profil
 
 Some costs aren't trades: funding on perps, rollover on FX, swaps on CFDs, borrow fees and dividends on equities. They must appear in equity, PnL and every metric.
 
-**Nautilus first.** v2 settles perp funding in its simulated venue, and ships `FXRolloverInterestModule` and `CfdSwapModule` for FX and CFDs. An asset class uses those as they are.
+**Nautilus first.** v2 settles perp funding in its simulated venue, and ships `FXRolloverInterestModule` and `CfdSwapModule` for FX and CFDs. An asset class uses those as they are, each added as a `modules` kind.
 
-**A custom carry module only for a real gap** (e.g. equity borrow fees): a nautilus `SimulationModule` written in Python, the hook nautilus's own FX and CFD modules use. It reads its inputs from the data streamed with the run and returns the balance adjustments; it also keeps its own payment records for the carry ledger.
+**A custom carry module only for a real gap** (e.g. equity borrow fees): a nautilus `SimulationModule` written in Python, the hook nautilus's own FX and CFD modules use. It reads its inputs from the data streamed with the run and returns the balance adjustments; it also keeps its own payment records for the carry ledger. A venue profile reaches it, like nautilus's own modules, as a `modules` kind (see [[Spec]]).
 
 The **carry ledger** lists every carry payment so reports can break costs down. For native funding it is read from nautilus's `PositionAdjusted` (`Funding`) events. The asset class's page describes its carry, e.g. [[Crypto perpetuals]].
 

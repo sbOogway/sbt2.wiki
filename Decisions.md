@@ -46,6 +46,7 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | Declared inputs drive fills | Bar strategies never load L2; L2 strategies fill against the book. |
 | Strategies referenced by import path in spec files, by class in Python | No registry to maintain or silently collide. |
 | Liquidation off by default for crypto perps; a spec's `liquidation` key turns it on, and pre-flight refuses it without quotes | Nautilus's venue liquidates only on quotes, so a trades-only run never liquidated, logged a warning per trade and ran 2.7× slower. See [[Crypto perpetuals]]. Replaces liquidation on by default. |
+| Venue models named by kind from enums, never by import path | A profile edited from the GUI through the server must not make it import any module a client names. The kinds sbt2 supports map to nautilus models by an explicit registry; a model joins by a new kind. Replaces `{path, config}` model tables. |
 | Venue = nautilus built-ins only | v2's simulated venue covers fees, fills, latency, margin, liquidation **and perp funding** (settled at mark price). A custom carry module is written only for an asset class whose carry nautilus lacks. |
 | Asset classes, data sources and venue profiles are plug-ins | The core stays general; the first use case (crypto perps) lives on its own pages. |
 | High-level `BacktestNode` with streaming | Config-driven, and streams natively, which is essential for L2 memory safety. |
