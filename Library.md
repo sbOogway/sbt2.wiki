@@ -24,24 +24,25 @@ class Trend(Strategy[TrendParams]):
     ...  # plain nautilus from here on
 
 
-tuned = backtest(
-    Trend,
-    instruments=["BTCUSDT-LINEAR.BYBIT"],
-    period=("2020-01-01", "2025-01-01"),
-    split=FractionSplit(validation=0.2, test=0.2),
-    optimise=Grid(objective="sharpe"),
-)
-final = backtest(
-    Trend,
-    instruments=["BTCUSDT-LINEAR.BYBIT"],
-    period=("2020-01-01", "2025-01-01"),
-    split=FractionSplit(validation=0.2, test=0.2),
-    params=tuned.best_params,
-    part="test",
-)
+if __name__ == "__main__":
+    tuned = backtest(
+        Trend,
+        instruments=["BTCUSDT-LINEAR.BYBIT"],
+        period=("2020-01-01", "2025-01-01"),
+        split=FractionSplit(validation=0.2, test=0.2),
+        optimise=Grid(objective="sharpe"),
+    )
+    final = backtest(
+        Trend,
+        instruments=["BTCUSDT-LINEAR.BYBIT"],
+        period=("2020-01-01", "2025-01-01"),
+        split=FractionSplit(validation=0.2, test=0.2),
+        params=tuned.best_params,
+        part="test",
+    )
 ```
 
-`sbt2 run spec.toml` does the same from a spec file (see [[Spec]]).
+A script runs its backtests under `if __name__ == "__main__":`: each run forks from a process that re-imports the script, and without the guard Python refuses to start the runs (see [[Run]]). `sbt2 run spec.toml` does the same from a spec file (see [[Spec]]); notebooks need no guard.
 
 ## Front-ends
 

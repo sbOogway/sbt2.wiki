@@ -13,13 +13,13 @@ Everything on this page but the *Protocol* and *Server* sections is `sbt2.core`,
 | [[Data]] | raw files, the catalog | `sources` (the source adapters), `download` (network → raw), `ingest` (raw → catalog, the only catalog writer), `catalog` (the reader: coverage from nautilus's catalog, notebook loaders; the writer ingest uses) |
 | [[Spec]] | what to run and on which dates | parse and expand spec files, **resolve and hash**, splits, venue profiles |
 | [[Strategy]] | the strategy base | the thin base over nautilus's `Strategy` (metadata, search space, bar subscriptions, warm-up gate), strategy loading and parameter resolution, the drawdown guard |
-| [[Run]] | executing backtests | pre-flight (fetching missing data, checks, the test lock), `execute` (one backtest in-process: the engine), `batch` (fresh processes, the launcher, parallelism) |
+| [[Run]] | executing backtests | pre-flight (fetching missing data, checks, the test lock), `execute` (one backtest in-process: the engine), `batch` (a forked process per run, the launcher, parallelism) |
 | [[Results]] | stored runs | `store` (`RunOutput` and the output sink, the `ResultStore` interface and its parquet backend), `metrics`, `pricing` (priced runs and benchmarks), `costs` (costs and exposure), `comparisons`, `report` (the `Report` and tearsheets) |
 | `optimise` | nothing | the optimiser interface, grid search, objectives; runs its candidates through `run.batch` |
 | `api` | nothing | `sbt2.core.backtest`: the one core both front-ends call |
 | [[CLI]] | nothing | thin commands over `api` and `data` |
 
-The engine is **a function, not a module**: `run.execute(resolved_spec, sink)` runs one backtest in the current process, which is all tests need. `run.batch(...)` wraps it in fresh processes.
+The engine is **a function, not a module**: `run.execute(resolved_spec, sink)` runs one backtest in the current process, which is all tests need. `run.batch(...)` wraps it in processes forked from a forkserver, one per run.
 
 ## Plug-ins
 
@@ -40,7 +40,7 @@ Each plug-in point defines its interface in its own package (`data/sources/base.
       data sources ──► data: download · ingest ◄── run: pre-flight ──► results store
                               │                  (fetch missing days,   (test lock: earlier
                               ▼                   coverage, types, lock)  test runs)
-                        root/catalog                   │  one fresh process per run
+                        root/catalog                   │  one forked process per run
                               │                        ▼
                               └──────────────► run: execute ◄── user's strategy (nautilus Strategy on the sbt2 base)
                                                        │   ◄── venue profile (nautilus settles carry)

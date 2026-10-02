@@ -1,6 +1,6 @@
 # Run
 
-**Executing backtests.** Takes resolved run specs from [[Spec]], checks them, runs each one in a fresh process and records it in [[Results]]. The only module that assembles nautilus.
+**Executing backtests.** Takes resolved run specs from [[Spec]], checks them, runs each one in a process of its own and records it in [[Results]]. The only module that assembles nautilus.
 
 Three parts:
 
@@ -8,7 +8,7 @@ Three parts:
 |---|---|
 | `preflight` | Fetches missing data, runs the coverage and instrument checks and enforces the test lock, before anything starts. |
 | `execute` | **One backtest, in the current process** (the engine). Resolved spec + output sink in. Knows nothing of processes, batches or storage. |
-| `batch` | Fresh processes, their launcher (and memory cap, if it sets one), parallelism. |
+| `batch` | One forked process per run, its launcher (and memory cap, if it sets one), parallelism. |
 
 Tests call `execute` directly with a temp-folder sink; `api` and `optimise` call `batch`.
 
@@ -19,9 +19,8 @@ Tests call `execute` directly with a temp-folder sink; `api` and `optimise` call
 ```
 run/
   __init__.py       the public interface
-  __main__.py       the child's entry point, python -m sbt2.core.run
   execute.py        one backtest in this process
-  batching/         batch() and its orders (__init__), the running children, Memory, Launch, BatchSetup and BatchProgress, the study checks (studies), RunFailedError, OutOfMemoryError and the study errors
+  batching/         batch() and its orders (__init__), the forkserver and the running children, Memory, Launch, BatchSetup and BatchProgress, the study checks (studies), RunFailedError, OutOfMemoryError and the study errors
   launchers/        the Launcher base class, Uncapped, SystemdScope and the registry behind launcher_named (__init__)
   child/            the order and its JSON document, and run_child, the child's main
   preflighting/     preflight() and its checks, fetching the days the catalog lacks, DataFolders and the pre-flight errors
@@ -73,11 +72,11 @@ The streaming **chunk size** is fixed per data type in the run settings (see bel
 1. The launcher's **check** (for `SystemdScope`, that the systemd user session is there; see *Memory cap* below), then the **study checks** and **preflight** for every run. A failed check refuses the batch before anything is fetched.
    - **Study checks**, for each run in a study (see [[Results]]): its context must be the study's (`StudyContextError` otherwise, naming the differing fields), its strategy's module must match the study's pinned source by normalised AST (`StudyCodeError`), and its spec hash must be new to the study (`DuplicateStudyRunError`, naming the stored run). A study the store lacks is fixed by its first run in the batch. All three share `StudyError`.
    - Once every run has passed, the parent keeps each new study in the store, with its context and its strategy module's source.
-2. **Execute** each run in a **fresh process** (never a reused pool worker), under a hard memory cap when the launcher sets one. A fresh process is needed for a cap to apply per run, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. The parent picks one **batch id** (a uuid7) for the whole call and each run's run_id (a uuid7), and the child opens its sink with both from the `ResultStore` and writes straight into `runs/{run_id}/`.
+2. **Execute** each run in a **process of its own** (never a reused pool worker), forked from the batch's forkserver, under a hard memory cap when the launcher sets one. A process per run is needed for a cap to apply per run, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. The parent picks one **batch id** (a uuid7) for the whole call and each run's run_id (a uuid7), and the child opens its sink with both from the `ResultStore` and writes straight into `runs/{run_id}/`.
 3. **Finish.** The child's sink computes the headline metrics and writes the run's summary last (see [[Results]]); the run then shows in `sbt2 runs list`. Apart from a new study, the parent writes nothing to the store.
 4. **On any failure, the program crashes.** If a run fails for any reason (strategy error, data error, out of memory), `batch` stops the other runs and exits with the error, naming the failed run and its folder. No retries, no cleanup. A failed run has no summary, so it doesn't show up in `sbt2 runs list`; its partial folder stays on disk for inspection until you delete it.
 
-A batch is any list of run specs: parts, parameters, symbols, strategies or an optimiser's candidates. Runs execute in parallel, one fresh process each, at most **`memory.budget ÷ memory.per_run`** at a time. Each child writes only its own run folder. Every run of one `batch` call stores the same batch id in its summary, so the batch can be listed and compared later (see [[Results]]).
+A batch is any list of run specs: parts, parameters, symbols, strategies or an optimiser's candidates. Runs execute in parallel, one process each, at most **`memory.budget ÷ memory.per_run`** at a time. Each child writes only its own run folder. Every run of one `batch` call stores the same batch id in its summary, so the batch can be listed and compared later (see [[Results]]).
 
 ### Interface
 
@@ -96,7 +95,9 @@ A batch is any list of run specs: parts, parameters, symbols, strategies or an o
 
 `progress` hears `planned(runs)` once and `finished(run_id)` as each run ends; `sbt2 run` shows it as a progress bar.
 
-**The child** is `python -m sbt2.core.run`, which `batch` starts itself with that literal command, so ruff's `S603` stays on. It waits on stdin for its order. The parent writes its order to the child's stdin as one JSON document: the run_id and batch id, its own `sys.path`, the resolved spec as its hashed document plus its `source` and its study, the known gaps as `Gap` strings, the store's locator, the run settings and the error file. The child puts `sys.path` in place first, so it imports the strategy the same way the parent did, then rebuilds the spec with `ResolvedRunSpec.from_document`, the gaps with `Gap.from_str` and the store with `open_store`. Nothing is unpickled, so ruff's `S301` stays on. The child inherits the parent's stdout and stderr, so its logs and nautilus's show up live; `--log-file` gets the parent's records only. On an error the child writes it to a file the parent reads, so the batch's error carries the child's own message.
+**The child** forks from a forkserver, the standard library's `multiprocessing.get_context("forkserver")`. The forkserver starts at the parent's first batch and lives as long as the parent; it has `sbt2.core.run.child` loaded, and with it nautilus, pandas and pyarrow, so a child starts in milliseconds and shares those pages copy-on-write. It never loads a strategy: each child imports its strategy afresh, so no state leaks between runs and an edited strategy module is picked up by the next batch. The child runs `run_child`, which waits on a one-way pipe for its order. The parent sends the order as one JSON document: the run_id and batch id, its own working directory and `sys.path`, the resolved spec as its hashed document plus its `source` and its study, the known gaps as `Gap` strings, the store's locator, the run settings and the error file. The child changes to the working directory first, since `sys.path` can hold `''`, and puts `sys.path` in place, so it imports the strategy the same way the parent did; then it rebuilds the spec with `ResolvedRunSpec.from_document`, the gaps with `Gap.from_str` and the store with `open_store`. The order itself is never pickled; `multiprocessing` pickles only the child's target and its pipe. A child sees the environment and the stdout and stderr the forkserver started with, i.e. the parent's at its first batch: its logs and nautilus's show up live, and `--log-file` gets the parent's records only. Nothing in a child reads the environment.
+
+**Scripts guard their batches.** A child re-imports the script that started the batch, as `multiprocessing` does, so a script calls `batch` (or `backtest`) under `if __name__ == "__main__":`. Without the guard, Python refuses to start the children with its own `RuntimeError` about the bootstrapping phase, and the batch fails. The CLI, notebooks and the server need nothing. On an error the child writes it to a file the parent reads, so the batch's error carries the child's own message.
 
 **The launcher** is the abstract base class `Launcher`: `check()` before pre-flight, `cap(run_id, pid, memory_max)` once the child is running, and `out_of_memory(run_id)` after a child fails. `batch` sends a child its order only after `cap` returns, so a capped child does no work uncapped; if `cap` fails, the child is terminated with the rest. Each launcher has a `name`, and `launcher_named(name)` picks one from an explicit registry in `sbt2.core.run.launchers`, raising `UnknownLauncherError` with the known names otherwise. `sbt2 run --launcher` passes it the name (see [[CLI]]). There are two:
 
@@ -123,12 +124,13 @@ What systemd does, pinned in [[Quality]]:
 
 - **Over the cap**, the kernel kills the child with SIGKILL, and the parent sees return code −9. The scope's `Result` is `oom-kill`, which tells an out-of-memory kill apart from any other SIGKILL; `batch` reads it and raises the out-of-memory error.
 - **`MemorySwapMax=0` is required.** With `MemoryMax` alone, a child over the cap spills into swap and keeps running.
-- **A PID is in the scope once its start job is done**, so a child blocked on stdin until `cap` returns does all its work under the cap.
+- **A PID is in the scope once its start job is done**, so a child waiting on its pipe until `cap` returns does all its work under the cap. `cap` still takes the child's pid: the forkserver stays outside every scope.
+- **A forked child is charged only for the pages it touches itself.** The preloaded modules stay with the forkserver, so `memory.per_run` need not leave room for sbt2's imports.
 - **Under the cap**, the child runs normally and its scope disappears a few milliseconds after it exits.
 - **A killed scope stays loaded** as a failed unit until `ResetFailedUnit` resets it. `batch` reads `Result` first, then resets it.
 - **Without a user session bus** (no `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR`, as in CI and most containers), no D-Bus connection opens: jeepney raises `KeyError` for the missing address. That is why `SystemdScope` checks for the session up front, before `batch` starts any child. An address-space rlimit can't stand in for the scope: it counts virtual memory, and an empty nautilus engine reserves 2.6 GB of it for 196 MB resident. Without systemd, use the `uncapped` launcher and let the container engine limit memory.
 
-**Cost of a fresh process**, measured once on a 20-core machine by timing each step in a new process (median of 10):
+**Cost of starting a run.** A fresh interpreter, measured once on a 20-core machine by timing each step in a new process (median of 10):
 
 | Fresh process | Wall time | Peak RSS |
 |---|---|---|
@@ -137,7 +139,7 @@ What systemd does, pinned in [[Quality]]:
 | `import sbt2.core.cli` | 0.36 s | 204 MB |
 | `sbt2 run` of the golden `ma_cross` spec (five days of 1-minute data) | 0.43 s | 325 MB |
 
-So each run pays about 0.35 s and 200 MB before it starts, mostly for sbt2's own imports rather than nautilus's. That's negligible next to a real run (the month of real data in [[Quality]] takes minutes), and `memory.per_run` must leave room for it.
+The forkserver pays the imports once per parent; a child forked from it starts in about 0 s and pays none of them, so a study or a sweep of short runs spends its time on backtests, not imports. Under the systemd cap, the small spec of the `batch` tests runs within 60M and not within 40M.
 
 ### Run settings
 

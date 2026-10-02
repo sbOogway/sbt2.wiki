@@ -49,7 +49,7 @@ C4Container
 
   System_Boundary(sbt2, "sbt2") {
     Container(parent, "sbt2 parent process", "Python API or CLI", "download, ingest, spec loading, pre-flight, the test lock, batch orchestration, optimisation, reports")
-    Container(child, "Backtest process", "Python + nautilus_trader v2", "One fresh process per run, memory capped by the container engine or a systemd scope. Runs run.execute with the user's strategy")
+    Container(child, "Backtest process", "Python + nautilus_trader v2", "One process per run, forked from a forkserver that preloads the run modules, memory capped by the container engine or a systemd scope. Runs run.execute with the user's strategy")
     Container(notebook, "Notebook", "Jupyter + pandas", "Research through the data loaders")
     Container(userpkg, "Strategy package", "the user's Python package", "Strategies on the sbt2 base, installed next to sbt2")
     Container(server, "sbt2-server", "Python, asyncio + websockets", "The GUI's server: token, Hello, routing to the areas' handlers, health; one process, one event loop")
@@ -67,7 +67,7 @@ C4Container
   Rel(researcher, parent, "sbt2.backtest or sbt2 commands")
   Rel(researcher, notebook, "Explores ideas")
   Rel(parent, source, "Fetches", "HTTPS")
-  Rel(parent, child, "Spawns, caps over systemd D-Bus with --launcher systemd, then sends a resolved run spec", "stdin JSON")
+  Rel(parent, child, "Forks from its forkserver, caps over systemd D-Bus with --launcher systemd, then sends a resolved run spec", "JSON over a pipe")
   Rel(parent, config, "Reads")
   Rel(parent, settings, "Reads")
   Rel(parent, gaps, "Reads")
@@ -148,7 +148,7 @@ C4Component
       Component(spec, "spec", "Python", "Parse, expand, resolve, hash. Splits, venue profiles")
     }
     Boundary(mrun, "run", "module") {
-      Component(batch, "batch", "Python", "Fresh process per run, uncapped or in a systemd scope, parallelism = budget / per-run cap. Crashes on any failure")
+      Component(batch, "batch", "Python", "A process per run, forked from a forkserver, uncapped or in a systemd scope, parallelism = budget / per-run cap. Crashes on any failure")
       Component(preflight, "preflight", "Python", "Fetch missing data, coverage, instrument type, test lock")
     }
     Boundary(mresults, "results", "module") {
@@ -181,7 +181,7 @@ C4Component
   Rel(batch, preflight, "Checks each run")
   Rel(preflight, catalogread, "Fetch, coverage, types")
   Rel(preflight, store, "Earlier test runs")
-  Rel(batch, child, "Spawns")
+  Rel(batch, child, "Forks")
   Rel(batch, store, "Sink per run")
   Rel(store, metrics, "Headline metrics at finalize")
   Rel(store, results, "Reads, writes")
@@ -293,7 +293,7 @@ C4Dynamic
   Rel(cli, batch, "Resolved run specs (via api)")
   Rel(batch, preflight, "Check each run")
   Rel(preflight, catalog, "Fetch missing days, coverage, types; test lock")
-  Rel(batch, child, "Spawn, at most budget / per-run cap at once")
+  Rel(batch, child, "Fork, at most budget / per-run cap at once")
   Rel(child, catalog, "Stream the run's window")
   Rel(child, results, "Write the run folder through the sink; summary last")
   Rel(batch, store, "Sink per run; crash on any failure")
@@ -346,7 +346,7 @@ C4Deployment
     Container(dist, "sbt2", "wheel", "Published from tags by the release pipeline")
   }
 
-  Rel(parent, child, "Spawns")
+  Rel(parent, child, "Forks")
   Rel(parent, dumps, "Downloads")
   Rel(parent, raw, "Writes")
   Rel(child, catalog, "Streams")
