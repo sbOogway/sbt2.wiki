@@ -10,7 +10,7 @@ v1 had no lint, no type checking and no CI. v2 has all of them from day one.
 | **Funding round-trip test** | The hand-written funding-rate file must stream back through a `BacktestNode` as the same `FundingRateUpdate`s and settle the expected payment. See [[Data]]. Part of the characterization tests. |
 | **Book verification** | Replayed L2 deltas must match the next snapshot. See [[Data]]. |
 | **Lint + type checking** | ruff, pyright and import-linter, enforced by pre-commit hooks that CI runs. Warnings fail like errors: pyright runs with `--warnings`, and pytest turns any warning a test raises into a failure (`filterwarnings = ["error"]`), so a dependency's new deprecation fails the bump that brings it. Beyond its defaults, ruff enforces the function rules of `AGENTS.md`: at most three arguments, no boolean flag arguments, no commented-out code and a complexity cap. It also rejects access to private members, naive datetimes, unused arguments (an override that ignores one is marked `@override`) and magic numbers outside the tests, and runs its security rules (bandit) on the shipped code. The Typer commands in `cli.py` and pytest tests, whose fixtures arrive as arguments, are exempt from the argument limit. Pyright also fails on any use of a deprecated API. |
-| **Protocol checks** | buf formats and lints the `.proto` files, rejects breaking changes against `main`, and fails when the committed generated Python is stale. See *Protocol checks* below. |
+| **Protocol checks** | sbt2-protocol formats and lints its `.proto` files and rejects breaking changes against its `main`; sbt2 fails when the committed generated Python is stale against the pinned submodule. See *Protocol checks* below. |
 | **Dependency audit** | Dependabot alerts and security updates watch `uv.lock` for known vulnerabilities and open a pull request with the fixed version. nautilus-trader isn't covered: it comes from Nautech's index, not PyPI. |
 | **CI** | **Woodpecker CI** (v3), self-hosted with rootless Podman, with GitHub as the forge. Pull requests from forks need approval before they run. Each workspace member is tested with only itself and the members it declares installed. See *Test layout and CI* below. |
 
@@ -61,16 +61,16 @@ CI runs one test job per member: `uv sync --locked --package <member>` installs 
 
 ## Protocol checks
 
-The protocol (*Protocol* on [[Architecture]]) is checked by prek hooks, which CI's lint job runs with the others. They are the official `bufbuild/buf` hooks, pinned to a buf release (v1.73.0); prek builds buf with the Go toolchain the hooks name, so neither a developer nor the CI image installs buf. The hooks run when anything under `proto/`, `buf.gen.yaml` or their scripts changes.
+The protocol (*Protocol* on [[Architecture]]) lives in [sbt2-protocol](https://github.com/sbOogway/sbt2-protocol), which checks itself: its prek hooks, run by its own Woodpecker pipeline, are the official `bufbuild/buf` hooks pinned to a buf release (v1.73.0), and prek builds buf with the Go toolchain the hooks name, so neither a developer nor a CI image installs buf.
 
-| Hook | Checks |
-|---|---|
-| `buf format` | the `.proto` files are formatted as buf formats them, rewriting them if not |
-| `buf lint` | buf's `STANDARD` rules (`proto/buf.yaml`): naming, `_UNSPECIFIED` zero values, the package matching its folder and versioned |
-| `buf breaking` | the `FILE` rules against `proto/` on GitHub's `main`: no change that breaks the wire, JSON or the code generated from it, so a breaking change needs `sbt2.protocol.v2`. While `main` held no `proto/` there was nothing to compare, and `scripts/buf-breaking.sh` passes on buf's "no .proto files" |
-| `buf generate` | `scripts/buf-generate.sh` regenerates `sbt2-server`'s `sbt2.protocol` aside, then replaces it, so the modules of a deleted `.proto` file go too; the hook fails when that changed a committed file |
+| Hook | Where | Checks |
+|---|---|---|
+| `buf format` | sbt2-protocol | the `.proto` files are formatted as buf formats them, rewriting them if not |
+| `buf lint` | sbt2-protocol | buf's `STANDARD` rules (`buf.yaml`): naming, `_UNSPECIFIED` zero values, the package matching its folder and versioned |
+| `buf breaking` | sbt2-protocol | the `FILE` rules against the repo's `main` on GitHub: no change that breaks the wire, JSON or the code generated from it, so a breaking change needs `sbt2.protocol.v2` |
+| `buf generate` | sbt2 | `scripts/buf-generate.sh` regenerates `sbt2-server`'s `sbt2.protocol` from the pinned `proto/` submodule aside, then replaces it, so the modules of a deleted `.proto` file go too; the hook runs on every commit and fails when that changed a committed file |
 
-The generated code is committed, so installing from git, an sdist or `uv sync` needs no buf. `buf.gen.yaml` pins the Buf Schema Registry's remote plugins: `protocolbuffers/python` at the protobuf version `sbt2-server`'s `protobuf` dependency starts at (the generated modules refuse an older runtime), and `community/nipunn1313-mypy` for the stubs. Generating needs the network, which only the hook does. ruff and the whitespace hooks skip the generated folder; pyright checks it like any other module, except for `reportIncompatibleVariableOverride`: mypy-protobuf's stubs narrow `Message.DESCRIPTOR`, which typeshed declares as a union, and mypy-protobuf turns that rule off for generated code too.
+The generated code is committed, so installing from git, an sdist or `uv sync` needs no buf and no submodule. A clone that commits needs the submodule (`--recurse-submodules`, or `git submodule update --init`); Woodpecker's clone fetches it. `buf.gen.yaml` pins the Buf Schema Registry's remote plugins: `protocolbuffers/python` at the protobuf version `sbt2-server`'s `protobuf` dependency starts at (the generated modules refuse an older runtime), and `community/nipunn1313-mypy` for the stubs. Generating needs the network, which only the hook does. ruff and the whitespace hooks skip the generated folder; pyright checks it like any other module, except for `reportIncompatibleVariableOverride`: mypy-protobuf's stubs narrow `Message.DESCRIPTOR`, which typeshed declares as a union, and mypy-protobuf turns that rule off for generated code too.
 
 ## Nautilus characterization tests
 
