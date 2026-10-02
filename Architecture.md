@@ -107,10 +107,10 @@ sbt2-core ships no defaults: no venue profile lives in the package. The defaults
 
 ## Protocol
 
-The GUI talks to sbt2 only through the server (`sbt2-server`, see [[Library]]), in **protobuf** messages over a WebSocket. The protocol is the GUI's contract, and its single source of truth is the `.proto` files of its own repo, [sbt2-protocol](https://github.com/sbOogway/sbt2-protocol), in package `sbt2.protocol.v1`. sbt2 pins that repo as the `proto/` submodule.
+The GUI talks to sbt2 only through the server (`sbt2-server`, see [[Library]]), in **protobuf** messages over a WebSocket. The protocol is the GUI's contract, and its single source of truth is the `.proto` files of its own repo, [sbt2-protocol](https://github.com/sbOogway/sbt2-protocol), in package `sbt2.protocol.v1`. sbt2 pins that repo as the `sbt2-protocol/` submodule.
 
 ```
-sbt2-protocol (proto/ here)
+sbt2-protocol (the sbt2-protocol/ submodule here)
 ├── buf.yaml            buf's lint and breaking rules
 ├── COPYING, COPYING.LESSER
 └── sbt2/protocol/v1/

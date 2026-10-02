@@ -129,7 +129,7 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
-| **Protocol** | The protobuf messages the GUI and the server exchange, defined once in its own repo, sbt2-protocol (package `sbt2.protocol.v1`), which sbt2 pins as the `proto/` submodule; both sides generate their code from it. See [[Architecture]]. |
+| **Protocol** | The protobuf messages the GUI and the server exchange, defined once in its own repo, sbt2-protocol (package `sbt2.protocol.v1`), which sbt2 pins as the `sbt2-protocol/` submodule; both sides generate their code from it. See [[Architecture]]. |
 | **Envelope** | The one message per binary WebSocket frame: `ClientMessage` from the GUI, `ServerMessage` from the server, each a `request_id` and a `oneof body`. |
 | **Request id** | The non-zero number a client gives a request; every answer carries it back. A push carries `0`. |
 | **Push / subscription id** | A `ServerMessage` the server sends unasked, with `request_id = 0` and the `subscription_id` it belongs to. |
