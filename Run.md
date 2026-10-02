@@ -12,6 +12,23 @@ Three parts:
 
 Tests call `execute` directly with a temp-folder sink; `api` and `optimise` call `batch`.
 
+### Layout
+
+`sbt2.core.run` is the module's only public interface; everything outside it imports from there. Inside, each concern is a subpackage behind a small `__init__`, and the subpackages import each other only through it, by one import-linter `protected` contract each:
+
+```
+run/
+  __init__.py       the public interface
+  __main__.py       the child's entry point, python -m sbt2.core.run
+  execute.py        one backtest in this process
+  batching/         batch() and its orders (__init__), the running children, Memory, BatchSetup and BatchProgress, RunFailedError and OutOfMemoryError
+  launchers/        the Launcher base class, Uncapped, SystemdScope and the registry behind launcher_named (__init__)
+  child/            the order and its JSON document, and run_child, the child's main
+  preflighting/     preflight() and its checks, fetching the days the catalog lacks, DataFolders and the pre-flight errors
+```
+
+The subpackages that hold `batch` and `preflight` are named `batching` and `preflighting`, so that neither shadows the function `sbt2.core.run` exports under that name. The layering runs one way: `batching` uses `launchers`, `child` and `preflighting`; `child` uses `execute`; `launchers` and `preflighting` use nothing else in `run`.
+
 ## preflight
 
 1. **Fetch and coverage** via [[Data]]: every instrument must have every declared data type on every trading day of the asset class's calendar in `[start − warm-up, end)`, answered by nautilus's catalog from its file names. Missing days are first **downloaded and ingested** from the source the venue profile names. Days on the source's **known-gaps list** (see [[Data sources]]) are allowed and recorded in the run's summary. Any other day still missing fails the run *before* it starts, with a clear message.
