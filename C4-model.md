@@ -6,7 +6,7 @@ The architecture drawn as [C4](https://c4model.com) diagrams. Each level zooms i
 |---|---|---|
 | 1. System context | sbt2 as one box, with the people and outside systems around it | [Context](#1-system-context) |
 | 2. Containers | the parts that run or store data separately: processes, file stores | [Containers](#2-containers) |
-| 3. Components | the modules and parts inside one container | [Parent: data path](#3a-components-parent-process-data-path), [Parent: run path](#3b-components-parent-process-run-path), [Backtest process](#3c-components-backtest-process) |
+| 3. Components | the modules and parts inside one container | [Parent: data path](#3a-components-parent-process-data-path), [Parent: run path](#3b-components-parent-process-run-path), [Backtest process](#3c-components-backtest-process), [Server](#3d-components-server) |
 | Dynamic | the numbered steps of one flow | [`sbt2 run`](#4-dynamic-sbt2-run) |
 | Deployment | where everything runs | [Deployment](#5-deployment) |
 
@@ -24,8 +24,11 @@ C4Context
 
   System_Ext(source, "Data source", "e.g. Bybit public dumps and REST API: trades, L2, instrument specs, funding, mark price")
   System_Ext(bench, "External benchmark", "Optional series supplied as a file")
+  System_Ext(gui, "sbt2 GUI", "Native app in its own repo, on the protocol's generated Rust types")
 
   Rel(researcher, sbt2, "Calls sbt2.backtest, runs CLI commands and notebook loaders")
+  Rel(researcher, gui, "Uses")
+  Rel(gui, sbt2, "Protocol messages, with the API token", "protobuf over WebSocket")
   Rel(sbt2, source, "Downloads raw data", "HTTPS")
   Rel(sbt2, bench, "Reads for reports")
 
@@ -42,12 +45,14 @@ C4Container
 
   Person(researcher, "Researcher")
   System_Ext(source, "Data source", "e.g. Bybit")
+  System_Ext(gui, "sbt2 GUI", "Native app")
 
   System_Boundary(sbt2, "sbt2") {
     Container(parent, "sbt2 parent process", "Python API or CLI", "download, ingest, spec loading, pre-flight, the test lock, batch orchestration, optimisation, reports")
     Container(child, "Backtest process", "Python + nautilus_trader v2", "One fresh process per run, memory capped by the container engine or a systemd scope. Runs run.execute with the user's strategy")
     Container(notebook, "Notebook", "Jupyter + pandas", "Research through the data loaders")
     Container(userpkg, "Strategy package", "the user's Python package", "Strategies on the sbt2 base, installed next to sbt2")
+    Container(server, "sbt2-server", "Python, asyncio + websockets", "The GUI's server: token, Hello, routing to the areas' handlers, health; one process, one event loop")
     ContainerDb(config, "Config folder ($SBT2_CONFIG)", "TOML on local disk; required: --config or SBT2_CONFIG", "venues.toml: the venue profiles, read on every run")
 
     Boundary(disk, "Data root ($SBT2_DATA) on local disk", "required: --data or SBT2_DATA") {
@@ -74,6 +79,7 @@ C4Container
   Rel(child, catalog, "Streams the run's window")
   Rel(child, results, "Writes its run folder and summary via the sink")
   Rel(notebook, catalog, "Reads via loaders")
+  Rel(gui, server, "Requests; replies and pushes", "protobuf over WebSocket")
 
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
 ```
@@ -224,6 +230,40 @@ C4Component
   Rel(sink, runfolder, "Writes parquet")
 
   UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="1")
+```
+
+## 3d. Components: server
+
+The server's connections, before any area. Each area plugs in as routes. See *Server* on [[Architecture]].
+
+```mermaid
+C4Component
+  title Components: server
+
+  System_Ext(gui, "sbt2 GUI", "Native app")
+  System_Ext(proxy, "Reverse proxy", "Terminates TLS")
+
+  Container_Boundary(server, "sbt2-server") {
+    Component(cli, "cli", "typer", "sbt2-server: host, port, the token from SBT2_SERVER_TOKEN")
+    Component(transport, "transport", "Transport, Channel, Endpoint; websockets", "Binary frames on ws://, the sbt2.v1 subprotocol")
+    Component(endpoint, "server", "Server, Settings", "GET /health, the bearer token before the upgrade; one connection per channel")
+    Component(auth, "auth", "BearerToken", "Constant-time token check")
+    Component(connection, "connection", "Python", "Hello gate, a task per request, bounded outgoing queue, 1013 on overflow")
+    Component(router, "routing", "Router", "Body name to handler; request_id, Error codes")
+    Component(handlers, "handlers", "async functions", "Hello to Welcome; each area's routes; blocking work through offloaded")
+  }
+
+  Rel(gui, proxy, "wss://")
+  Rel(proxy, transport, "ws://")
+  Rel(cli, endpoint, "Serves")
+  Rel(transport, endpoint, "HTTP requests, upgraded channels")
+  Rel(endpoint, auth, "Authorization header")
+  Rel(endpoint, connection, "Each channel")
+  Rel(connection, router, "Each request")
+  Rel(router, handlers, "Calls")
+  Rel(handlers, connection, "Pushes through the outbox")
+
+  UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
 ```
 
 ## 4. Dynamic: `sbt2 run`

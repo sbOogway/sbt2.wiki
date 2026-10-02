@@ -2,7 +2,7 @@
 
 Diagrams of everything on this page: [[C4 model]]. The user's view of the package: [[Library]].
 
-Everything on this page but the *Protocol* section is `sbt2.core`, in the `sbt2-core` distribution; module names below are relative to it. The other distributions of the workspace are listed on [[Library]].
+Everything on this page but the *Protocol* and *Server* sections is `sbt2.core`, in the `sbt2-core` distribution; module names below are relative to it. The other distributions of the workspace are listed on [[Library]].
 
 ## Modules
 
@@ -127,6 +127,29 @@ sbt2-protocol (the sbt2-protocol/ submodule here)
 - **Versions:** the package is the protocol's major version. A change that `buf breaking` rejects needs a new package, `sbt2.protocol.v2`, next to `sbt2.protocol.v1`.
 - **Code generation, offline with locked tools:** `scripts/generate-protocol.sh` runs `protoc` from `grpcio-tools` with mypy-protobuf's plugin, both pinned in `uv.lock`, and writes the Python modules and their stubs to `packages/sbt2-server/src/sbt2/protocol/v1/`, which is committed and never edited by hand. The GUI pins sbt2-protocol itself and generates its Rust types in its `build.rs`, with `protox` (a pure-Rust `.proto` compiler) and `prost-build`, both pinned in `Cargo.lock`; nothing in sbt2 serves it. Neither side uses Buf's registry or any other online service to generate code.
 - **sbt2-core knows nothing of the protocol:** the server translates between the messages and sbt2-core's types.
+
+## Server
+
+`sbt2.server`, in `sbt2-server`, serves the protocol to the GUI. It uses only sbt2-core's public interface, and an import-linter contract keeps sbt2-core, sbt2-strategies and sbt2-papers from importing it or `sbt2.protocol`; another keeps the generated `sbt2.protocol` from importing any of sbt2.
+
+```
+sbt2/server/
+├── auth.py        BearerToken: the API token, compared in constant time
+├── routing.py     Router, Handler, Outbox and offloaded
+├── connection.py  one client's session: the Hello gate, a task per request, the outgoing queue
+├── server.py      Server and Settings: the Hello route, health and auth before the upgrade
+├── transport/     the Transport, Channel and Endpoint interfaces, and WebsocketsTransport
+└── cli.py         the sbt2-server command (see [[CLI]])
+```
+
+- **Transport:** binary WebSocket frames, one envelope per frame, in plain `ws://`: TLS ends at the reverse proxy in front of the server. The `websockets` library (asyncio) serves them behind abstract base classes of the server's own: a `Transport` serves an `Endpoint` on an address, and hands it each upgraded connection as a `Channel` (its frames, `send`, `close`). A faster library, such as `picows`, would replace `WebsocketsTransport` by implementing them, if profiling ever shows the socket layer matters. Only `sbt2.server.transport` imports its internals.
+- **Before the upgrade:** `GET /health` is answered `200 OK` on the same port, with no token. Any other request must carry `Authorization: Bearer <token>` with the server's one API token, `SBT2_SERVER_TOKEN`, or gets HTTP 401; the token is meant for one user or a trusted team. A handshake that doesn't ask for the subprotocol `sbt2.v1` gets HTTP 400.
+- **Hello first:** until a connection's first `Hello`, any other request gets `Error INVALID_MESSAGE` with its `request_id`; the connection stays open, and is usable once `Hello` arrives. `Hello` is answered with `Welcome`: `server_version` is the `sbt2-server` package version, `capabilities` the areas served (none yet). A repeated `Hello` gets `Welcome` again.
+- **Routing:** the router is an explicit registry from a body's field name in `ClientMessage` to its handler, `async def handler(request: ClientMessage, outbox: Outbox) -> ServerMessage`; the router sets the reply's `request_id` to the request's. The server registers `hello` itself; each area adds its handlers with `Server(settings, routes={...})`, so the server knows no area. A route for a name that isn't a body of `ClientMessage` fails when the router is built (`UnknownBodyError`).
+- **Errors, never a dropped connection:** a frame that isn't a `ClientMessage`, or a text frame, gets `INVALID_MESSAGE` with `request_id = 0`; a request without a body `INVALID_MESSAGE`; `request_id = 0` `INVALID_ARGUMENT`; a body without a handler `UNIMPLEMENTED`; a handler that raises `INTERNAL`, with a generic message: the traceback goes to the server's log only. The connection stays open in every case.
+- **The event loop never blocks:** each request runs in a task of its own, so a slow one holds up neither the next request nor other connections. A handler runs file, store or CPU-heavy work off the loop: `offloaded(fn)` is `fn` run through `asyncio.to_thread`; backtests run in their own processes (see [[Run]]).
+- **Bounded outgoing queue:** replies and pushes (`Outbox.push`, which never waits) go through one queue per connection, of `Settings.queue_size` messages (256 by default). A client that falls that far behind is closed with WebSocket code 1013 (try again later), so a slow client can't grow the server's memory.
+- **One replica, one worker:** one process serves every connection on one event loop.
 
 ## Key concepts
 

@@ -15,6 +15,17 @@
 | `sbt2 studies list` | Show one row per study, by name: its strategy and how many runs it holds. |
 | `sbt2 runs list \| show \| delete` | Query and manage the results store. `list` shows one row per finished run, oldest first: run_id, strategy, part, dates, net return, Sharpe, max drawdown and trade count; `--strategy` and `--part` filter it. `show <run_id>` prints the run's summary, then its resolved spec as JSON; a failed run has no summary, and `show` says so. `delete <run_id>` asks first unless `--yes`, removes the run's folder, partial ones of failed runs included, and refuses test runs. |
 
+## `sbt2-server`
+
+`sbt2-server` (in `sbt2-server`, entry point `sbt2-server = "sbt2.server.cli:app"`) starts the GUI's server (see *Server* on [[Architecture]]) and serves until interrupted.
+
+| Option | What it does |
+|---|---|
+| `--host HOST` | The address to bind. Default `$SBT2_SERVER_HOST`, else `127.0.0.1`. |
+| `--port PORT` | The port to listen on, for WebSocket and `GET /health`. Default `$SBT2_SERVER_PORT`, else `8765`. |
+
+The API token comes only from `SBT2_SERVER_TOKEN`, never from an option, so it stays out of the process list. It is required: without it, `sbt2-server` exits with status 2, naming the variable. The server logs to stderr at `INFO`. `--data` and `--config` come with the areas that need them.
+
 ## Options
 
 | Option | Scope | What it does |
