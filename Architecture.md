@@ -25,10 +25,10 @@ The engine is **a function, not a module**: `run.execute(resolved_spec, sink)` r
 
 The core never names a specific exchange or asset class. Plug-in points carry everything specific:
 - **[[Data sources]]** (`data/sources/*`): how to fetch and parse one source's raw data, and its known data gaps.
-- **Venue profiles**: the simulated exchange's settings, and the source that serves its instruments (see [[Spec]]).
+- **Venue profiles**: the simulated exchange's settings, and the source that serves its instruments (see [[Spec]]). They are configuration, not code: they live in the config folder (below), never in a package.
 - **[[Asset classes]]** (`assets/*`): one profile per nautilus `AssetClass` + `InstrumentClass` pair: instrument type, calendar, annualization, carry (nautilus-native, or a custom module for a gap), margin defaults, valuation price, buy-and-hold convention.
 
-Each plug-in point defines its interface in its own package (`data/sources/base.py`, `assets/base.py`). Plug-ins depend only on nautilus. Sources and venue profiles are discovered through **entry points** (`sbt2.sources`, `sbt2.venues`), so other packages can add them; sbt2 registers its own the same way. Modules that need one look it up from the resolved run spec (a source by name, an asset profile by its nautilus classes), never by importing a specific plug-in.
+Each plug-in point defines its interface in its own package (`data/sources/base.py`, `assets/base.py`). Plug-ins depend only on nautilus. Sources are discovered through the **entry point** `sbt2.sources`, so other packages can add them; sbt2 registers its own the same way. Modules that need one look it up from the resolved run spec (a source by name, an asset profile by its nautilus classes), never by importing a specific plug-in.
 
 ## Data flow
 
@@ -92,7 +92,18 @@ $SBT2_DATA/
     └── index                    DuckDB view over runs/*/summary.parquet; nothing writes to it
 ```
 
-Venue profiles are not under the root: they ship inside the package that provides them (sbt2 itself for Bybit, or a plug-in), versioned with it. The known gaps describe the data held, so they live with it. Results hold no absolute paths, so a data root can be moved or mounted elsewhere and its runs still read back.
+Venue profiles are not under the root: they are configuration, in the config folder (below). The known gaps describe the data held, so they live with it. Results hold no absolute paths, so a data root can be moved or mounted elsewhere and its runs still read back.
+
+## Config folder
+
+The configuration a run reads lives in one **config folder**: `sbt2 run --config PATH`, else the `SBT2_CONFIG` environment variable (`ConfigFolder` in `config.py`, like `Root` for data). It is required, with no default and no fallback to the working directory or `$XDG_CONFIG_HOME`: without either, `run` exits with a usage error naming both, and creates nothing.
+
+```
+$SBT2_CONFIG/
+└── venues.toml    the venue profiles, one table per profile (see [[Spec]])
+```
+
+sbt2-core ships no defaults: no venue profile lives in the package. The defaults live in the GUI, which installs them through the server's API when it connects to a server whose config folder is empty; until then the README shows a minimal `venues.toml` to write. A missing `venues.toml` fails the run with `MissingConfigError`, naming the file. The folder is read on every run, never cached, so an edit, from the GUI or by hand, applies to the next run; a run already started is unaffected, since its resolved spec, venue arguments included, is stored in its `spec.json`.
 
 ## Key concepts
 

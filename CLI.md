@@ -20,8 +20,9 @@
 | `--log-level DEBUG\|INFO\|WARNING\|ERROR` | global, before the command | Level of the `sbt2` logger and of nautilus's stdout log. Default `INFO`. |
 | `--log-file PATH` | global | Also write the `sbt2` log to a file. |
 | `--data PATH` | every command that reads or writes data, after the command | The data root: `raw/`, `catalog/`, `results/`, `known_gaps.toml` and `settings.toml` live under it. Default `$SBT2_DATA`; required, so with neither the command exits with status 2, naming both, and creates nothing. |
+| `--config PATH` | `run`, after the command | The config folder, whose `venues.toml` holds the venue profiles. Default `$SBT2_CONFIG`; required, so with neither `run` exits with status 2, naming both, and creates nothing. A folder without `venues.toml` fails the run with `MissingConfigError`, naming the file: logged, exit status 1. |
 
-Venue profiles come from sbt2 and installed plug-ins, the known gaps from the data root's `known_gaps.toml` (see [[Data sources]]); nothing is read from the working directory.
+Venue profiles come from the config folder's `venues.toml` (see [[Spec]]), read afresh on every run, the known gaps from the data root's `known_gaps.toml` (see [[Data sources]]); nothing is read from the working directory. `run` is the only command that reads the config folder: the others work from stored runs, whose venue arguments are in their `spec.json`.
 
 An unknown run, batch or benchmark, or a failed run given to `report tearsheet`, fails like any other command: logged, exit status 1.
 

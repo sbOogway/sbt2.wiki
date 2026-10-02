@@ -91,13 +91,13 @@ Fetched automatically. Before a run starts, missing days are downloaded and inge
 ## Storage and config
 
 - One **data root** holds everything a user's data and runs produce: `--data`, else `SBT2_DATA`, per call `root=` in the API. It is required, with no default and no fallback to the working directory. Data downloaded once serves every project. Layout on [[Architecture]].
-- Venue profiles **ship inside the package** that provides them: sbt2 itself for Bybit, or a plug-in package.
+- Venue profiles are configuration, in the **config folder**'s `venues.toml`: `--config`, else `SBT2_CONFIG`. It is required too, with no default and no fallback to the working directory, and read on every run, so an edit applies to the next one. sbt2 ships no venue profiles; the GUI holds the defaults and installs them through the server's API. Layout on [[Architecture]].
 - The known gaps describe the data held, so they live in the data root's `known_gaps.toml`, edited by hand.
 - Run settings (memory budget, per-run cap, chunk sizes) have built-in defaults, overridable in `settings.toml` under the root.
 
 ## Plug-ins
 
-Sources and venue profiles are discovered through **entry points** (`sbt2.sources`, `sbt2.venues`). Bybit is registered the same way from inside sbt2, and other packages add more without a release of sbt2. See [[Data sources]].
+Sources are discovered through the **entry point** `sbt2.sources`. Bybit is registered the same way from inside sbt2, and other packages add more without a release of sbt2. See [[Data sources]]. Venue profiles are not plug-ins: they are configuration in the config folder.
 
 ## Output
 
@@ -129,7 +129,7 @@ The engine milestones (M2–M7) come first; the library ones follow.
 
 | Milestone | Delivers |
 |---|---|
-| M8: Installable library | the root and packaged config, the `backtest()` API with `Report`, automatic data |
+| M8: Installable library | the data root and the config folder, the `backtest()` API with `Report`, automatic data |
 | M9: Optimisation and the test lock | `Range` on `Params`, the ask-and-tell optimiser interface with grid search, objectives, the deflated Sharpe ratio and the probability of backtest overfitting, the lock |
-| M10: Walk-forward and plug-ins | walk-forward (its design is [[Deferred]] until then) with a window-by-window heatmap, entry-point plug-ins for sources and venue profiles |
+| M10: Walk-forward and plug-ins | walk-forward (its design is [[Deferred]] until then) with a window-by-window heatmap, entry-point plug-ins for sources |
 | M11: PyPI release | stable nautilus from PyPI, the tag-driven release pipeline |

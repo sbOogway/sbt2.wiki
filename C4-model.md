@@ -48,7 +48,7 @@ C4Container
     Container(child, "Backtest process", "Python + nautilus_trader v2", "One fresh process per run, memory capped by the container engine or a systemd scope. Runs run.execute with the user's strategy")
     Container(notebook, "Notebook", "Jupyter + pandas", "Research through the data loaders")
     Container(userpkg, "Strategy package", "the user's Python package", "Strategies on the sbt2 base, installed next to sbt2")
-    ContainerDb(config, "Packaged config", "TOML inside sbt2 and plug-in packages", "Venue profiles")
+    ContainerDb(config, "Config folder ($SBT2_CONFIG)", "TOML on local disk; required: --config or SBT2_CONFIG", "venues.toml: the venue profiles, read on every run")
 
     Boundary(disk, "Data root ($SBT2_DATA) on local disk", "required: --data or SBT2_DATA") {
       ContainerDb(settings, "Run settings", "settings.toml", "Memory budget, per-run cap, chunk sizes; optional")
@@ -280,6 +280,9 @@ C4Deployment
       ContainerDb(raw, "Raw files", "raw/")
       ContainerDb(catalog, "Catalog", "catalog/")
       ContainerDb(results, "Results store", "results/")
+    }
+    Deployment_Node(configdisk, "Local disk", "config folder: $SBT2_CONFIG or --config") {
+      ContainerDb(venues, "Venue profiles", "venues.toml")
     }
     Deployment_Node(podman, "Rootless podman compose", "/opt/woodpecker") {
       Container(wpserver, "Woodpecker server", "v3")

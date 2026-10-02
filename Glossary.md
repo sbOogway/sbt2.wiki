@@ -117,6 +117,7 @@ Terms used across this wiki, grouped by topic.
 | **Actor** | A nautilus component that receives events but doesn't trade. |
 | **`SimulationModule`** | nautilus's hook for adding custom behaviour to a simulated venue. |
 | **Asset class / asset profile** | A plug-in (`AssetProfile`) for one nautilus `AssetClass` + `InstrumentClass` pair, e.g. `CRYPTOCURRENCY` / `SWAP`: instrument type, calendar, annualization, carry, margin defaults, valuation price and buy-and-hold convention. See [[Asset classes]]. |
+| **Config folder (`SBT2_CONFIG`)** | The directory holding the configuration `sbt2 run` reads: `venues.toml`, the venue profiles; given by `--config` or `SBT2_CONFIG`, required, with no default, read on every run. See [[Architecture]]. |
 | **Data root (`SBT2_DATA`)** | The one directory holding raw files, catalog, results, known gaps and settings; given by `--data` or `SBT2_DATA`, required, with no default. See [[Architecture]]. |
 | **Pre-flight** | [[Run]]'s checks before a run starts: data coverage and instrument types. No memory estimate; the memory limit is the guard. |
 | **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. The per-run memory cap under `--launcher systemd`, set with swap off (`MemorySwapMax=0`); a run over it is killed and the batch crashes with the error. |
