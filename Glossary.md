@@ -135,6 +135,6 @@ Terms used across this wiki, grouped by topic.
 | **Push / subscription id** | A `ServerMessage` the server sends unasked, with `request_id = 0` and the `subscription_id` it belongs to. |
 | **Handshake** | The client's `Hello` with its version, answered with `Welcome`: the server's version and capabilities. |
 | **Capability** | A part of the protocol a server handles, listed in its `Welcome`. |
-| **buf** | The protobuf tool that formats, lints and generates code from the `.proto` files and rejects breaking changes against `main`. See [[Quality]]. |
+| **buf** | The protobuf tool sbt2-protocol uses to format and lint its `.proto` files and reject breaking changes against `main`. sbt2 doesn't use it. See [[Quality]]. |
 | **Breaking change** | A change to the `.proto` files that breaks the wire format, JSON or the generated code of a client built on the previous version; it needs a new package, `sbt2.protocol.v2`. |
-| **Generated code** | `sbt2-server`'s `sbt2.protocol.v1`, written by `buf generate` and committed; never edited by hand. |
+| **Generated code** | `sbt2-server`'s `sbt2.protocol.v1`, written by `scripts/generate-protocol.sh` with the locked `protoc` and mypy-protobuf, and committed; never edited by hand. |

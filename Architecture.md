@@ -125,7 +125,7 @@ sbt2-protocol (proto/ here)
 - **Handshake:** a connection starts with the client's `Hello` (its version), answered with `Welcome` (the server's version and its `Capability` list).
 - **Field rules:** prices, quantities and money are decimal strings, never `double`; timestamps are `google.protobuf.Timestamp`; a field whose unset value means something other than zero or empty is proto3 `optional`; a removed field's number and name are `reserved` and never reused.
 - **Versions:** the package is the protocol's major version. A change that `buf breaking` rejects needs a new package, `sbt2.protocol.v2`, next to `sbt2.protocol.v1`.
-- **Code generation:** `buf generate` (configured in the repo root's `buf.gen.yaml`) writes the Python, the official protobuf plugin's modules with mypy-protobuf's stubs, to `packages/sbt2-server/src/sbt2/protocol/v1/`, which is committed and never edited by hand. The GUI pins sbt2-protocol itself and generates its Rust types with `prost` in its `build.rs`; nothing in sbt2 serves it.
+- **Code generation, offline with locked tools:** `scripts/generate-protocol.sh` runs `protoc` from `grpcio-tools` with mypy-protobuf's plugin, both pinned in `uv.lock`, and writes the Python modules and their stubs to `packages/sbt2-server/src/sbt2/protocol/v1/`, which is committed and never edited by hand. The GUI pins sbt2-protocol itself and generates its Rust types in its `build.rs`, with `protox` (a pure-Rust `.proto` compiler) and `prost-build`, both pinned in `Cargo.lock`; nothing in sbt2 serves it. Neither side uses Buf's registry or any other online service to generate code.
 - **sbt2-core knows nothing of the protocol:** the server translates between the messages and sbt2-core's types.
 
 ## Key concepts

@@ -295,11 +295,7 @@ C4Deployment
   }
 
   Deployment_Node(github, "GitHub", "github.com") {
-    Container(repo, "sbOogway/sbt2", "git", "The sbt2 package, the protocol's .proto files and this wiki")
-  }
-
-  Deployment_Node(bsr, "Buf Schema Registry", "buf.build") {
-    Container(plugins, "Remote plugins", "protocolbuffers/python, community/nipunn1313-mypy", "Generate the protocol's Python and its stubs")
+    Container(repo, "sbOogway/sbt2", "git", "The sbt2 package, the pinned protocol submodule and this wiki")
   }
 
   Deployment_Node(pypi, "PyPI", "pypi.org") {
@@ -315,7 +311,6 @@ C4Deployment
   Rel(wpserver, wpagent, "Pipelines")
   Rel(wpagent, repo, "Clones, reports status")
   Rel(wpagent, dist, "Publishes releases")
-  Rel(wpagent, plugins, "buf generate, checking the committed code")
 
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="2")
 ```
