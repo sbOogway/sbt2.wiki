@@ -112,16 +112,17 @@ Sources are discovered through the **entry point** `sbt2.sources`. Bybit is regi
 
 ## Distributions
 
-The repository is a **uv workspace**. Each member is its own distribution and adds one subpackage to `sbt2`, a namespace package with no code of its own:
+The repository is a **uv workspace**. Each member is its own distribution and adds its subpackages to `sbt2`, a namespace package with no code of its own:
 
 | Distribution | Import | Holds |
 |---|---|---|
 | `sbt2-core` | `sbt2.core` | the backtester: every module on [[Architecture]], and the `sbt2` command |
 | `sbt2-strategies` | `sbt2.strategies` | example strategies, which the golden runs also use |
 | `sbt2-papers` | `sbt2.papers` | the [[Paper extraction]] pipeline |
-| `sbt2` | – | nothing: it installs `sbt2-core` and `sbt2-strategies`, and `sbt2-papers` with the `papers` or `all` extra |
+| `sbt2-server` | `sbt2.v1` | the GUI's server, with the Python generated from the protocol in `sbt2.v1` (the import path follows the `.proto` package; see *Protocol* on [[Architecture]]) |
+| `sbt2` | – | nothing: it installs `sbt2-core` and `sbt2-strategies`, `sbt2-papers` with the `papers` extra, `sbt2-server` with the `server` extra, and both with `all` |
 
-`pip install sbt2` gives the backtester and the examples; `pip install "sbt2[papers]"` adds the paper pipeline. Every distribution is released together under one version, and `sbt2` pins the others to it exactly.
+`pip install sbt2` gives the backtester and the examples; `pip install "sbt2[papers]"` adds the paper pipeline and `pip install "sbt2[server]"` the server. Every distribution is released together under one version, and `sbt2` pins the others to it exactly.
 
 ## Publishing
 

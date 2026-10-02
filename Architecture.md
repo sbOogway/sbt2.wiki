@@ -2,7 +2,7 @@
 
 Diagrams of everything on this page: [[C4 model]]. The user's view of the package: [[Library]].
 
-Everything on this page is `sbt2.core`, in the `sbt2-core` distribution; module names below are relative to it. The other distributions of the workspace are listed on [[Library]].
+Everything on this page but the *Protocol* section is `sbt2.core`, in the `sbt2-core` distribution; module names below are relative to it. The other distributions of the workspace are listed on [[Library]].
 
 ## Modules
 
@@ -104,6 +104,29 @@ $SBT2_CONFIG/
 ```
 
 sbt2-core ships no defaults: no venue profile lives in the package. The defaults live in the GUI, which installs them through the server's API when it connects to a server whose config folder is empty; until then the README shows a minimal `venues.toml` to write. A missing `venues.toml` fails the run with `MissingConfigError`, naming the file. The folder is read on every run, never cached, so an edit, from the GUI or by hand, applies to the next run; a run already started is unaffected, since its resolved spec, venue arguments included, is stored in its `spec.json`.
+
+## Protocol
+
+The GUI talks to sbt2 only through the server (`sbt2-server`, see [[Library]]), in **protobuf** messages over a WebSocket. The protocol is the GUI's contract, and its single source of truth is the `.proto` files in `proto/sbt2/v1/`, in package `sbt2.v1`.
+
+```
+proto/
+├── buf.yaml            buf's lint and breaking rules
+├── COPYING, COPYING.LESSER
+└── sbt2/v1/
+    ├── envelope.proto  ClientMessage, ServerMessage, the Hello/Welcome handshake
+    ├── types.proto     messages shared by every area: Error and its ErrorCode
+    └── <area>.proto    one file per area: runs, studies, config, strategies, results
+```
+
+- **Self-contained:** `proto/` imports nothing from elsewhere in the repo and carries its own LGPL-3.0-or-later licence files, so `git subtree split` can move it into a repo of its own.
+- **Envelope:** each binary WebSocket frame is one message: a `ClientMessage` from the GUI, a `ServerMessage` from the server, each with a `request_id` and a `oneof body`. The client picks a non-zero `request_id` per request, and every answer carries it back. A server push has `request_id = 0` and the `subscription_id` it belongs to.
+- **Errors:** `Error { code, message, details }` is a `ServerMessage` body answering the failed request. It lives in `types.proto`, not `envelope.proto`: the envelope imports every area, so an area that embeds an `Error` (say, per failed item) would otherwise import the file that imports it.
+- **Handshake:** a connection starts with the client's `Hello` (its version), answered with `Welcome` (the server's version and its `Capability` list).
+- **Field rules:** prices, quantities and money are decimal strings, never `double`; timestamps are `google.protobuf.Timestamp`; a field whose unset value means something other than zero or empty is proto3 `optional`; a removed field's number and name are `reserved` and never reused.
+- **Versions:** the package is the protocol's major version. A change that `buf breaking` rejects needs a new package, `sbt2.v2`, next to `sbt2.v1`.
+- **Code generation:** `buf generate` (configured in the repo root's `buf.gen.yaml`) writes the Python, the official protobuf plugin's modules with mypy-protobuf's stubs, to `packages/sbt2-server/src/sbt2/v1/`, which is committed and never edited by hand. The GUI pins `proto/` at a release tag and generates its Rust types with `prost` in its `build.rs`; nothing in this repo serves it.
+- **sbt2-core knows nothing of the protocol:** the server translates between the messages and sbt2-core's types.
 
 ## Key concepts
 
