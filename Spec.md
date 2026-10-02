@@ -58,6 +58,17 @@ stop_pct = 0.02
 - **No duplicates.** Two combinations that resolve to the same hash, such as `lookback = [20, 20]` or `stop_pct = ["0.02", 0.02]`, fail with `DuplicateRunError`. An empty list, which would expand into no runs, fails with `EmptyListError`.
 - Overrides replace top-level keys before expansion, so a list in an overridden `params` expands too.
 
+### Studies
+
+`study = "ma-cross-btc"`, at the top of a spec file, puts its runs in a **study**: a named collection of runs of one strategy, on one fixed context, that differ only in their parameters (see [[Results]]).
+
+- The name is a slug of lowercase letters, digits and dashes (`[a-z0-9-]+`), since it names a folder; anything else fails with `InvalidStudyNameError`.
+- Each resolved run carries its study as a `Study`: the name, and the **context** the study fixes, which is every spec-file key but `params`, `part` and `study` (strategy, instruments, period, split, venue, capital, seed, equity interval, liquidation, bars, risk), with the defaults filled in and the split as its document, as JSON.
+- The study is **not hashed**: like the `source`, it is neither in the hashed document nor compared, so the same backtest has the same hash in or out of a study.
+- A spec without `study` runs outside any study.
+
+Whether a run fits its study is checked by `batch`, before anything runs (see [[Run]]).
+
 With an `[optimise]` table (`optimiser = "grid"`, `objective = "sharpe"`), the optimiser searches the strategy's declared search space instead, tuning on train and ranking on validation, and lists in `[params]` override it for their parameter. See [[Library]].
 
 ## Resolve and hash
@@ -74,9 +85,9 @@ Resolving replaces every name with its contents, using nautilus's own argument n
 
 Spec imports the strategy here **for metadata only** (parameter schema, defaults, warm-up). The **resolved** run spec is hashed, so the same hash always means the same backtest, even if a venue profile changes.
 
-The hash is SHA-256 over the **resolved spec as canonical JSON** (sorted keys, enums by name, decimals as strings). Machine-only fields (catalog path, `chunk_size`) and the venue profile's `source` are never part of it: they say where data is read or fetched from, not what the backtest is. v2's config objects have no JSON form, can't be pickled, and two identical configs don't compare equal; `BacktestRunConfig.id` is a random UUID. So nautilus can't hash it for us.
+The hash is SHA-256 over the **resolved spec as canonical JSON** (sorted keys, enums by name, decimals as strings). Machine-only fields (catalog path, `chunk_size`), the venue profile's `source` and the run's study are never part of it: they say where data is read or fetched from, not what the backtest is. v2's config objects have no JSON form, can't be pickled, and two identical configs don't compare equal; `BacktestRunConfig.id` is a random UUID. So nautilus can't hash it for us.
 
-`ResolvedRunSpec.from_document(document)` is the inverse of `to_json`: it rebuilds the spec a stored run's `spec.json` holds, with the same hash, typing the values back (instrument ids, data types, dates, the split, the asset profile, the strategy's parameters through its schema, the drawdown limit) and putting the asset profile's venue defaults back as their enum objects. `aggregated_from` is not in the document; a run that streams `Bar` data runs on candles, so it is read back from the data types. The `source` is not in the document either: a rebuilt spec has none, and `source` takes no part in comparing specs. The strategy must be importable, as for resolving. A run stored before model kinds, whose venue names a model by import path, fails with `OutdatedRunError` ("predates model kinds"); its path is never imported or translated.
+`ResolvedRunSpec.from_document(document)` is the inverse of `to_json`: it rebuilds the spec a stored run's `spec.json` holds, with the same hash, typing the values back (instrument ids, data types, dates, the split, the asset profile, the strategy's parameters through its schema, the drawdown limit) and putting the asset profile's venue defaults back as their enum objects. `aggregated_from` is not in the document; a run that streams `Bar` data runs on candles, so it is read back from the data types. The `source` and the study are not in the document either: a rebuilt spec has neither, and neither takes part in comparing specs. The strategy must be importable, as for resolving. A run stored before model kinds, whose venue names a model by import path, fails with `OutdatedRunError` ("predates model kinds"); its path is never imported or translated.
 
 Unknown or mistyped strategy parameters fail **before** anything runs, with a message listing the valid ones. Strategies are referenced by import path, so there's no registry to maintain and names can't silently collide. v1 had a duplicate registry key that made one strategy unreachable.
 

@@ -11,6 +11,8 @@
 | `sbt2 report tearsheet <run_id>` | Write a stored run's tearsheet (see [[Results]]), to `tearsheet.html` in the run's folder unless `--output PATH` names another file, and log where. The benchmark is the strategy's default; `--benchmark NAME[:ARG]` overrides it with a `build_benchmark` name, its argument after the first `:` (`buy-and-hold`, `buy-and-hold:ETHUSDT-PERP.BYBIT`, `equal-weight`, `external:prices.csv`, `none`). The run is priced from the root's catalog. |
 | `sbt2 report parts <run_id>` | Print `compare_parts` for the run as a table, one row per part with its run_id, dates and headline metrics, then `degradation`: one row per headline metric, one column per part and per change. |
 | `sbt2 report batch <batch_id>` | Print `batch_table`: one row per run of the batch, the parameters that vary across it, then the headline metrics. |
+| `sbt2 report study <name>` | Print `study_table`: one table per part, in split order, with a row per run of the study: run_id, the parameters that vary across the study, then the headline metrics. |
+| `sbt2 studies list` | Show one row per study, by name: its strategy and how many runs it holds. |
 | `sbt2 runs list \| show \| delete` | Query and manage the results store. `list` shows one row per finished run, oldest first: run_id, strategy, part, dates, net return, Sharpe, max drawdown and trade count; `--strategy` and `--part` filter it. `show <run_id>` prints the run's summary, then its resolved spec as JSON; a failed run has no summary, and `show` says so. `delete <run_id>` asks first unless `--yes`, removes the run's folder, partial ones of failed runs included, and refuses test runs. |
 
 ## Options
@@ -24,7 +26,7 @@
 
 Venue profiles come from the config folder's `venues.toml` (see [[Spec]]), read afresh on every run, the known gaps from the data root's `known_gaps.toml` (see [[Data sources]]); nothing is read from the working directory. `run` is the only command that reads the config folder: the others work from stored runs, whose venue arguments are in their `spec.json`.
 
-An unknown run, batch or benchmark, or a failed run given to `report tearsheet`, fails like any other command: logged, exit status 1.
+An unknown run, batch, study or benchmark, or a failed run given to `report tearsheet`, fails like any other command: logged, exit status 1; an unknown study names the known ones.
 
 `sbt2 run` loads the spec file's runs and hands them to `batch` (see [[Run]]) with the default [[Results]] store and the launcher `--launcher` names. An unknown launcher fails before any run starts. On failure it logs the traceback, naming the failed run and its folder, and exits with status 1.
 

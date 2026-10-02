@@ -67,6 +67,10 @@ Splits are `Splitter` objects:
 
 Either way the split resolves to dates, and the dates are hashed. There is no embargo: each part starts where the one before it ends. A call without `part` runs train and validation; test is only run when asked for. See [[Spec]].
 
+## Studies
+
+A **study** keeps a parameter search: `study = "trend-btc"` in a spec file puts its runs in a named collection of runs of one strategy, on one fixed context, that differ only in their parameters. The first run fixes everything but the parameters and pins the source of the strategy's module; each later batch adds new parameter values, and one that changes the context or the code, or repeats a stored run, is refused before anything runs. `sbt2 studies list` lists them and `sbt2 report study <name>` compares a study's runs, part by part. See [[Results]].
+
 ## Optimisation
 
 - The **search space** is declared on the `Params` fields with `Annotated[..., Range(...)]`, so the strategy file is self-contained. Lists in a spec file override it.
