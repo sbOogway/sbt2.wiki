@@ -143,7 +143,7 @@ sbt2/server/
 └── cli.py         the sbt2-server command (see [[CLI]])
 ```
 
-- **Transport:** binary WebSocket frames, one envelope per frame, in plain `ws://`: TLS ends at the reverse proxy in front of the server. The `websockets` library (asyncio) serves them behind abstract base classes of the server's own: a `Transport` serves an `Endpoint` on an address, and hands it each upgraded connection as a `Channel` (its frames, `send`, `close`). A faster library, such as `picows`, would replace `WebsocketsTransport` by implementing them, if profiling ever shows the socket layer matters. Only `sbt2.server.transport` imports its internals.
+- **Transport:** binary WebSocket frames, one envelope per frame, in plain `ws://`. sbt2 ships no reverse proxy: TLS, and with it `wss://`, is the operator's to add in front of the server (see *Deployment* below). The `websockets` library (asyncio) serves them behind abstract base classes of the server's own: a `Transport` serves an `Endpoint` on an address, and hands it each upgraded connection as a `Channel` (its frames, `send`, `close`). A faster library, such as `picows`, would replace `WebsocketsTransport` by implementing them, if profiling ever shows the socket layer matters. Only `sbt2.server.transport` imports its internals.
 - **Before the upgrade:** `GET /health` is answered `200 OK` on the same port, with no token. Any other request must carry `Authorization: Bearer <token>` with the server's one API token, `SBT2_SERVER_TOKEN`, or gets HTTP 401; the token is meant for one user or a trusted team. A handshake that doesn't ask for the subprotocol `sbt2.v1` gets HTTP 400.
 - **Hello first:** until a connection's first `Hello`, any other request gets `Error INVALID_MESSAGE` with its `request_id`; the connection stays open, and is usable once `Hello` arrives. `Hello` is answered with `Welcome`: `server_version` is the `sbt2-server` package version, `capabilities` the areas the server was built with; `sbt2-server` serves `CAPABILITY_RESULTS`. A repeated `Hello` gets `Welcome` again.
 - **Routing:** the router is an explicit registry from a body's field name in `ClientMessage` to its handler, `async def handler(request: ClientMessage, outbox: Outbox) -> ServerMessage`; the router sets the reply's `request_id` to the request's. The server registers `hello` itself; each area adds its handlers and capability with `Server(settings, routes, capabilities)`, so the server knows no area; the `sbt2-server` command is where the areas are put together. A route for a name that isn't a body of `ClientMessage` fails when the router is built (`UnknownBodyError`).
@@ -168,6 +168,24 @@ sbt2/server/
 - **Benchmarks:** a tearsheet is drawn against the strategy's default benchmark unless the request picks `NONE`, `BUY_AND_HOLD` (on its `instrument_id`, else the run's first instrument) or `EQUAL_WEIGHT`, as the CLI's `--benchmark` does; external files are the CLI's only. When the benchmark's strategy or prices are missing the request fails; the server never falls back to no benchmark.
 - **Tearsheet cache:** each rendered tearsheet is kept in the run's folder, under `tearsheets/`, one file per benchmark choice and `sbt2-server` version, since a finished run never changes. It is rendered to a temporary file beside it and renamed into place, so a failed render leaves no file behind, and concurrent requests for the same tearsheet render it once.
 - **Errors:** an unknown or malformed run id, a missing table or missing prices are `NOT_FOUND`; an unset series kind or a benchmark choice that doesn't fit (an instrument on anything but `BUY_AND_HOLD`, an instrument id that doesn't parse) `INVALID_ARGUMENT`; one record larger than an envelope `RESOURCE_EXHAUSTED`. Messages never name server paths.
+
+### Deployment
+
+The server ships as a container image, built from the repo's `Containerfile`, and a `compose.yaml` that runs it.
+
+- **The image:** a multi-stage build. The first stage installs `sbt2[server]` from `uv.lock` (`uv sync --locked --no-dev --extra server --no-editable`) into a virtual environment, with uv copied in from its pinned image; the second copies that environment onto the same slim Python 3.14 image, without uv or build tools. It is built for linux/amd64 only, the one platform of the lock and of Nautech's nautilus wheels. The build context has no git history, so the version every member reports (and `Welcome.server_version` with it) comes from the build argument `SBT2_VERSION`, `0.0.0+local` when it isn't given.
+- **At run time:** the server runs as the non-root user `sbt2` (uid 10001), bound to `0.0.0.0:8765` (`SBT2_SERVER_HOST`, `SBT2_SERVER_PORT`), with `SBT2_DATA=/data` and `SBT2_CONFIG=/config`, two folders the image creates and gives to `sbt2`, so an empty named volume mounted there is writable. `SBT2_SERVER_TOKEN` is never baked in: a container started without it exits with status 2, naming it.
+- **Health:** the image's `HEALTHCHECK` calls `GET /health` with the image's Python, since a slim image has no curl: every 10 s, after a 30 s start period. `HEALTHCHECK` is part of the Docker image format only, and podman builds OCI images by default, so a podman build that should keep it passes `--format docker`; `compose.yaml` declares the same check itself.
+- **`compose.yaml`:** one service, `server`, built from the `Containerfile`, with the named volumes `data` on `/data` and `config` on `/config`, the token from the deploying shell's `SBT2_SERVER_TOKEN` (compose refuses to start without it), port 8765 published, and `restart: unless-stopped`. No reverse proxy and no TLS: the server speaks plain `ws://` and `GET /health` on the published port, so the token crosses the network in clear text unless the operator puts TLS in front of it.
+- **Runs** execute inside the container, which bounds what an uploaded strategy can reach. A container has no systemd user session, so they use the default `uncapped` launcher, and the container engine limits memory: the operator sets the container's memory limit (`mem_limit` in compose, `--memory` on `podman run`).
+
+Deploying from a clone of the repo:
+
+```
+SBT2_SERVER_TOKEN=<token> SBT2_VERSION=<version> podman compose up -d --build
+```
+
+`docker compose` works the same. The data and config live in the compose project's volumes and survive `down`; `down -v` deletes them.
 
 ## Key concepts
 

@@ -241,7 +241,6 @@ C4Component
   title Components: server
 
   System_Ext(gui, "sbt2 GUI", "Native app")
-  System_Ext(proxy, "Reverse proxy", "Terminates TLS")
 
   Container_Boundary(server, "sbt2-server") {
     Component(cli, "cli", "typer", "sbt2-server: data root, host, port, the token from SBT2_SERVER_TOKEN; puts the areas together")
@@ -254,8 +253,7 @@ C4Component
     Component(results, "results", "routes(root)", "Run lists, summaries, metrics, Arrow series and cached tearsheets, in chunks of at most 1 MiB")
   }
 
-  Rel(gui, proxy, "wss://")
-  Rel(proxy, transport, "ws://")
+  Rel(gui, transport, "ws://; TLS, if any, is the operator's")
   Rel(cli, endpoint, "Serves")
   Rel(transport, endpoint, "HTTP requests, upgraded channels")
   Rel(endpoint, auth, "Authorization header")
@@ -306,7 +304,7 @@ C4Dynamic
 
 ## 5. Deployment
 
-Everything runs on one local machine. See [[Quality]] for CI.
+Everything runs on one local machine; the server runs in a container from the repo's `Containerfile`, started by `compose.yaml` (see *Deployment* on [[Architecture]]). See [[Quality]] for CI.
 
 ```mermaid
 C4Deployment
@@ -327,6 +325,11 @@ C4Deployment
     }
     Deployment_Node(configdisk, "Local disk", "config folder: $SBT2_CONFIG or --config") {
       ContainerDb(venues, "Venue profiles", "venues.toml")
+    }
+    Deployment_Node(serverctr, "Server container", "compose.yaml; image from the Containerfile, user sbt2, memory limited by the engine") {
+      Container(server, "sbt2-server", "Python 3.14", "Plain ws:// and GET /health on port 8765; runs its runs inside the container")
+      ContainerDb(datavol, "Data volume", "/data = $SBT2_DATA")
+      ContainerDb(configvol, "Config volume", "/config = $SBT2_CONFIG")
     }
     Deployment_Node(podman, "Rootless podman compose", "/opt/woodpecker") {
       Container(wpserver, "Woodpecker server", "v3")
@@ -351,6 +354,8 @@ C4Deployment
   Rel(parent, raw, "Writes")
   Rel(child, catalog, "Streams")
   Rel(child, results, "Run folder")
+  Rel(server, datavol, "Reads results")
+  Rel(server, configvol, "Reads config")
   Rel(repo, wpserver, "Webhooks")
   Rel(wpserver, wpagent, "Pipelines")
   Rel(wpagent, repo, "Clones, reports status")

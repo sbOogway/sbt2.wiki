@@ -50,7 +50,7 @@ Each package carries its own tests; the root `tests/` holds the ones that span p
 | `packages/sbt2-core/tests/` | `assets`, `data`, `run`, `spec`, `strategy`, `results`, `cli` and `realdata`. They run a test-local copy of the moving-average crossover (`crossover.py`) and other toy strategies, never `sbt2.strategies`. |
 | `packages/sbt2-strategies/tests/` | The example strategies: their parameters, and their bar handlers in a backtest engine on synthetic 1-minute bars (`bar_engine.py`). |
 | `packages/sbt2-server/tests/` | The server: the token check and the router as units; the handshake, health, the Hello gate, errors, the outgoing queue, offloading and interleaved result streams against a real server on a free localhost port with a `websockets` client; the results area against a parquet store of a short nautilus run and a small price catalog, checked against sbt2-core's own metrics, curve and tearsheet; the `sbt2-server` command. Tests are synchronous and drive each scenario with `asyncio.run`, so no pytest plugin is needed. |
-| `tests/` | `golden` (core running the shipped strategies, the end-to-end contract of the `sbt2` distribution), `characterization` (pins nautilus and systemd, not an sbt2 package), `scripts`, the workspace smoke test `test_packages.py`, and the helpers the core tests share with them (`launchers.py`, `plotted.py`). |
+| `tests/` | `golden` (core running the shipped strategies, the end-to-end contract of the `sbt2` distribution), `characterization` (pins nautilus and systemd, not an sbt2 package), `container` (the server's image and `compose.yaml`), `scripts`, the workspace smoke test `test_packages.py`, and the helpers the core tests share with them (`launchers.py`, `plotted.py`). |
 
 `sbt2-papers` has no tests tree until it has hand-written code; the smoke test imports `sbt2-server`'s generated `sbt2.protocol.v1.envelope_pb2`.
 
@@ -58,7 +58,7 @@ Each package carries its own tests; the root `tests/` holds the ones that span p
 
 Each member has a `dev` dependency group with only pytest and pytest-cov; the root `dev` group keeps every tool for local work.
 
-CI runs one test job per member: `uv sync --locked --package <member>` installs only that member and what it declares, so a dependency the member uses but doesn't declare fails its job. The job runs the member's tests with coverage measured on that package alone, from the member's own coverage config, and fails under **85%**. It uploads coverage and test results to Codecov under a flag named after the package (`sbt2-core`, `sbt2-strategies`, `sbt2-server`). A separate job runs the root `tests/` on the whole workspace and uploads their results under the `tests` flag; the characterization tests run in their own job under the `characterization` flag.
+CI runs one test job per member: `uv sync --locked --package <member>` installs only that member and what it declares, so a dependency the member uses but doesn't declare fails its job. The job runs the member's tests with coverage measured on that package alone, from the member's own coverage config, and fails under **85%**. It uploads coverage and test results to Codecov under a flag named after the package (`sbt2-core`, `sbt2-strategies`, `sbt2-server`). A separate job runs the root `tests/` on the whole workspace and uploads their results under the `tests` flag; the characterization tests run in their own job under the `characterization` flag. The `image` job builds the server's `Containerfile` with buildah and pushes it nowhere, so a change that breaks the image fails its pull request. It runs in an unprivileged step container, which can neither mount overlays nor set up namespaces, so buildah uses the `vfs` storage driver and `chroot` isolation. Its cache volume keeps the base images and the build's uv cache between runs; the built image is removed after each build, since `vfs` stores a full copy of every layer.
 
 ## Protocol checks
 
@@ -114,6 +114,10 @@ They pin how a transient systemd scope, started over D-Bus with `StartTransientU
 | A killed scope stays loaded until `ResetFailedUnit` | `batch` reading `Result`, then resetting |
 | With `MemoryMax` alone, a child over the cap survives by swapping (skipped on hosts without swap) | `MemorySwapMax=0` in `batch` |
 | Without a user session bus, jeepney opens no connection and raises `KeyError` | The up-front session check in `SystemdScope.check` |
+
+## Container tests
+
+`tests/container/test_image.py` builds the server's image from the `Containerfile` once per session, with podman and `--format docker` so that the `HEALTHCHECK` is kept, and runs it: `GET /health` answers 200 from a server that isn't root, a `websockets` client presenting the token gets a `Welcome` carrying the package version, a container without `SBT2_SERVER_TOKEN` exits with status 2 naming it, and the engine marks a container `healthy` within the start period. They're under the `container` marker, excluded by default and in CI, because they need podman, which the CI step container doesn't have: `uv run pytest -m container tests/container`. CI checks only that the image builds (the `image` job above). `tests/container/test_compose_file.py` reads `compose.yaml` with PyYAML and checks its one service, volumes, port, token and health check; it isn't marked, and runs in CI with the other root tests.
 
 ## Golden-run tests
 

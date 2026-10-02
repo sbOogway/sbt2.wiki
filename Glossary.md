@@ -124,6 +124,7 @@ Terms used across this wiki, grouped by topic.
 | **Pre-flight** | [[Run]]'s checks before a run starts: data coverage and instrument types. No memory estimate; the memory limit is the guard. |
 | **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. The per-run memory cap under `--launcher systemd`, set with swap off (`MemorySwapMax=0`); a run over it is killed and the batch crashes with the error. |
 | **Forkserver** | The process each run of a batch forks from: the standard library's `multiprocessing` forkserver, started at the parent's first batch with sbt2's run modules loaded, never a strategy. A script that starts a batch guards it with `if __name__ == "__main__":`. See [[Run]]. |
+| **Server image** | The container image of `sbt2[server]`, built from the repo's `Containerfile`: slim Python 3.14, linux/amd64, run as the non-root user `sbt2`, with its data and config on the volumes `/data` and `/config`. `compose.yaml` runs it; TLS is left to the operator. See *Deployment* on [[Architecture]]. |
 | **Launcher** | How `batch` starts each run: `uncapped` (the default, memory left to the machine or container) or `systemd` (a capped transient scope). See [[Run]]. |
 
 ## Protocol
