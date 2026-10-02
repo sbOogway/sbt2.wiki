@@ -129,12 +129,12 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
-| **Protocol** | The protobuf messages the GUI and the server exchange, defined once in `proto/sbt2/v1/` (package `sbt2.v1`); both sides generate their code from it. See [[Architecture]]. |
+| **Protocol** | The protobuf messages the GUI and the server exchange, defined once in `proto/sbt2/protocol/v1/` (package `sbt2.protocol.v1`); both sides generate their code from it. See [[Architecture]]. |
 | **Envelope** | The one message per binary WebSocket frame: `ClientMessage` from the GUI, `ServerMessage` from the server, each a `request_id` and a `oneof body`. |
 | **Request id** | The non-zero number a client gives a request; every answer carries it back. A push carries `0`. |
 | **Push / subscription id** | A `ServerMessage` the server sends unasked, with `request_id = 0` and the `subscription_id` it belongs to. |
 | **Handshake** | The client's `Hello` with its version, answered with `Welcome`: the server's version and capabilities. |
 | **Capability** | A part of the protocol a server handles, listed in its `Welcome`. |
 | **buf** | The protobuf tool that formats, lints and generates code from the `.proto` files and rejects breaking changes against `main`. See [[Quality]]. |
-| **Breaking change** | A change to the `.proto` files that breaks the wire format, JSON or the generated code of a client built on the previous version; it needs a new package, `sbt2.v2`. |
-| **Generated code** | `sbt2-server`'s `sbt2.v1`, written by `buf generate` and committed; never edited by hand. |
+| **Breaking change** | A change to the `.proto` files that breaks the wire format, JSON or the generated code of a client built on the previous version; it needs a new package, `sbt2.protocol.v2`. |
+| **Generated code** | `sbt2-server`'s `sbt2.protocol.v1`, written by `buf generate` and committed; never edited by hand. |

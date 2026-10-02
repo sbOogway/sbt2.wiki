@@ -51,7 +51,7 @@ Each package carries its own tests; the root `tests/` holds the ones that span p
 | `packages/sbt2-strategies/tests/` | The example strategies: their parameters, and their bar handlers in a backtest engine on synthetic 1-minute bars (`bar_engine.py`). |
 | `tests/` | `golden` (core running the shipped strategies, the end-to-end contract of the `sbt2` distribution), `characterization` (pins nautilus and systemd, not an sbt2 package), `scripts`, the workspace smoke test `test_packages.py`, and the helpers the core tests share with them (`launchers.py`, `plotted.py`). |
 
-`sbt2-papers` and `sbt2-server` have no tests tree until they have hand-written code; the smoke test imports `sbt2-server`'s generated `sbt2.v1.envelope_pb2`.
+`sbt2-papers` and `sbt2-server` have no tests tree until they have hand-written code; the smoke test imports `sbt2-server`'s generated `sbt2.protocol.v1.envelope_pb2`.
 
 `uv run pytest` at the root runs all three trees (`testpaths`). The `--update-golden` option and the check that every test carries exactly one level marker (`unit`, `integration` or `e2e`) live in the root plugin `tests/pytest_sbt2.py`, loaded with `-p`, so they apply to every tree. pytest imports test files with `--import-mode=importlib`, which leaves `sys.path` alone; the folders holding helper modules are listed in its `pythonpath`. Batch children inherit the parent's `sys.path`, so they import test strategies by the same paths (`run_strategies:BuyThenSell`).
 
@@ -67,8 +67,8 @@ The protocol (*Protocol* on [[Architecture]]) is checked by prek hooks, which CI
 |---|---|
 | `buf format` | the `.proto` files are formatted as buf formats them, rewriting them if not |
 | `buf lint` | buf's `STANDARD` rules (`proto/buf.yaml`): naming, `_UNSPECIFIED` zero values, the package matching its folder and versioned |
-| `buf breaking` | the `FILE` rules against `proto/` on GitHub's `main`: no change that breaks the wire, JSON or the code generated from it, so a breaking change needs `sbt2.v2`. While `main` held no `proto/` there was nothing to compare, and `scripts/buf-breaking.sh` passes on buf's "no .proto files" |
-| `buf generate` | `scripts/buf-generate.sh` regenerates `sbt2-server`'s `sbt2.v1` aside, then replaces it, so the modules of a deleted `.proto` file go too; the hook fails when that changed a committed file |
+| `buf breaking` | the `FILE` rules against `proto/` on GitHub's `main`: no change that breaks the wire, JSON or the code generated from it, so a breaking change needs `sbt2.protocol.v2`. While `main` held no `proto/` there was nothing to compare, and `scripts/buf-breaking.sh` passes on buf's "no .proto files" |
+| `buf generate` | `scripts/buf-generate.sh` regenerates `sbt2-server`'s `sbt2.protocol` aside, then replaces it, so the modules of a deleted `.proto` file go too; the hook fails when that changed a committed file |
 
 The generated code is committed, so installing from git, an sdist or `uv sync` needs no buf. `buf.gen.yaml` pins the Buf Schema Registry's remote plugins: `protocolbuffers/python` at the protobuf version `sbt2-server`'s `protobuf` dependency starts at (the generated modules refuse an older runtime), and `community/nipunn1313-mypy` for the stubs. Generating needs the network, which only the hook does. ruff and the whitespace hooks skip the generated folder; pyright checks it like any other module, except for `reportIncompatibleVariableOverride`: mypy-protobuf's stubs narrow `Message.DESCRIPTOR`, which typeshed declares as a union, and mypy-protobuf turns that rule off for generated code too.
 

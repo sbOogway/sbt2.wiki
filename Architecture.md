@@ -107,13 +107,13 @@ sbt2-core ships no defaults: no venue profile lives in the package. The defaults
 
 ## Protocol
 
-The GUI talks to sbt2 only through the server (`sbt2-server`, see [[Library]]), in **protobuf** messages over a WebSocket. The protocol is the GUI's contract, and its single source of truth is the `.proto` files in `proto/sbt2/v1/`, in package `sbt2.v1`.
+The GUI talks to sbt2 only through the server (`sbt2-server`, see [[Library]]), in **protobuf** messages over a WebSocket. The protocol is the GUI's contract, and its single source of truth is the `.proto` files in `proto/sbt2/protocol/v1/`, in package `sbt2.protocol.v1`.
 
 ```
 proto/
 ├── buf.yaml            buf's lint and breaking rules
 ├── COPYING, COPYING.LESSER
-└── sbt2/v1/
+└── sbt2/protocol/v1/
     ├── envelope.proto  ClientMessage, ServerMessage, the Hello/Welcome handshake
     ├── types.proto     messages shared by every area: Error and its ErrorCode
     └── <area>.proto    one file per area: runs, studies, config, strategies, results
@@ -124,8 +124,8 @@ proto/
 - **Errors:** `Error { code, message, details }` is a `ServerMessage` body answering the failed request. It lives in `types.proto`, not `envelope.proto`: the envelope imports every area, so an area that embeds an `Error` (say, per failed item) would otherwise import the file that imports it.
 - **Handshake:** a connection starts with the client's `Hello` (its version), answered with `Welcome` (the server's version and its `Capability` list).
 - **Field rules:** prices, quantities and money are decimal strings, never `double`; timestamps are `google.protobuf.Timestamp`; a field whose unset value means something other than zero or empty is proto3 `optional`; a removed field's number and name are `reserved` and never reused.
-- **Versions:** the package is the protocol's major version. A change that `buf breaking` rejects needs a new package, `sbt2.v2`, next to `sbt2.v1`.
-- **Code generation:** `buf generate` (configured in the repo root's `buf.gen.yaml`) writes the Python, the official protobuf plugin's modules with mypy-protobuf's stubs, to `packages/sbt2-server/src/sbt2/v1/`, which is committed and never edited by hand. The GUI pins `proto/` at a release tag and generates its Rust types with `prost` in its `build.rs`; nothing in this repo serves it.
+- **Versions:** the package is the protocol's major version. A change that `buf breaking` rejects needs a new package, `sbt2.protocol.v2`, next to `sbt2.protocol.v1`.
+- **Code generation:** `buf generate` (configured in the repo root's `buf.gen.yaml`) writes the Python, the official protobuf plugin's modules with mypy-protobuf's stubs, to `packages/sbt2-server/src/sbt2/protocol/v1/`, which is committed and never edited by hand. The GUI pins `proto/` at a release tag and generates its Rust types with `prost` in its `build.rs`; nothing in this repo serves it.
 - **sbt2-core knows nothing of the protocol:** the server translates between the messages and sbt2-core's types.
 
 ## Key concepts
