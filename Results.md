@@ -12,7 +12,7 @@ results/
   metrics/          Segment and RunTables, equity curves and returns (curves), the headline metrics (headline), the full statistics and benchmark statistics (full), feeding nautilus's analyzers (analyzers), money columns (money) and closed trades (trades)
   pricing/          PricedRun, Market and on_grid (market), the benchmarks and build_benchmark (benchmarks)
   costs/            CostsAndExposure and its records (records), the book and slices behind them (book), costs_and_exposure (activity)
-  store/            ResultStore, RunIds, RunFilter, StoredRun, StoredStudy and their errors (base), OutputSink and Reports (sink), open_store and the store registry (__init__)
+  store/            ResultStore, RunIds, RunFilter, StoredRun, StoredStudy and their errors (base), OutputSink and Reports (sink), open_store, store_at and the store registry (__init__)
     parquet/        ParquetResultStore (store), its sink and the summary schema (sink), table I/O (tables)
   comparisons.py    compare_parts, degradation, batch_table, study_list, study_table
   report/           tearsheet (sheet) and sbt2's tearsheet panels (panels)
@@ -36,6 +36,7 @@ A `ResultStore` **abstract base class**, so the backend can be swapped without t
 - **studies**: keep a new one with `new_study(study)`, read one back with `study(name)`, a `StoredStudy` with its name, its context and its pinned source (an unknown name fails with `UnknownStudyError`, naming the known ones), and list their names with `studies()`.
 
 **Default backend:**
+- `store_at(root)` opens the store of a data root, the parquet store under `results/`; `sbt2` and the server reach a root's runs through it.
 - `results/runs/{run_id}/` under the root as parquet (equity, fills, positions and carry ledger always; orders optional per run), plus a one-row `summary.parquet`. The carry ledger is stored in time order, and payments at the same time in instrument order, so a multi-instrument run stores the same ledger every time.
 - A run's folder and its resolved spec are written when it starts; the backtest then writes directly into it. There is no staging area.
 - `results/studies/{name}/` holds each study: its context as `context.json` and its strategy module's source as `strategy.py`.
@@ -134,6 +135,8 @@ A benchmark is a `Benchmark`, an abstract base class whose `returns(run)` builds
 - **None**: no benchmark, so no series and no benchmark-relative statistics.
 
 `build_benchmark(name, argument)` builds one by name from an explicit registry: `buy-and-hold` (optionally an instrument id), `equal-weight`, `external` (a file) and `none`. An unknown name lists the known ones; `external` without a file, or an argument to `equal-weight` or `none`, fails.
+
+`StoredRun.benchmark(name=None, argument=None)` is the benchmark a report of a stored run compares against: the strategy's own (`Strategy.benchmark`) without a name, otherwise `build_benchmark(name, argument)`.
 
 Benchmarks are computed from our own data (via [[Data]]), on the same part and the same sampling grid. Prices come from the asset class's **valuation price** series in the catalog (mark price for perps), since bars aren't stored. Each price is the last one at or before a grid time; entry is at the first valuation price of the part. The run's **known gaps** are not missing: the last price is carried across them, as the run itself skips them. A benchmark that can't cover the part fails with an error naming what is missing: an instrument without valuation prices on days that aren't known gaps names the instrument and the days; an external file that starts after the part start names the file and the first time it can't price, and one that ends early names the file and its last time.
 

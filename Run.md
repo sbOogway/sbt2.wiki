@@ -21,7 +21,7 @@ run/
   __init__.py       the public interface
   __main__.py       the child's entry point, python -m sbt2.core.run
   execute.py        one backtest in this process
-  batching/         batch() and its orders (__init__), the running children, Memory, BatchSetup and BatchProgress, the study checks (studies), RunFailedError, OutOfMemoryError and the study errors
+  batching/         batch() and its orders (__init__), the running children, Memory, Launch, BatchSetup and BatchProgress, the study checks (studies), RunFailedError, OutOfMemoryError and the study errors
   launchers/        the Launcher base class, Uncapped, SystemdScope and the registry behind launcher_named (__init__)
   child/            the order and its JSON document, and run_child, the child's main
   preflighting/     preflight() and its checks, fetching the days the catalog lacks, DataFolders and the pre-flight errors
@@ -91,6 +91,8 @@ A batch is any list of run specs: parts, parameters, symbols, strategies or an o
 | `settings` | The `RunSettings` each child's `execute` gets. |
 | `launcher` | Starts each child under its memory cap, or under none (see below). |
 | `memory` | `Memory(budget, per_run)`, in bytes (see *Run settings*). |
+
+`BatchSetup.at(root, launch, log_level)` sets a batch up from a data root: the store under it (`store_at`), the sources with its known gaps file, its `raw/` and `catalog/`, and `RunSettings` reading its catalog with nautilus logging at `log_level`. `Launch(launcher, memory)` groups the launcher with the memory it caps. `sbt2 run` and the server set their batches up this way.
 
 `progress` hears `planned(runs)` once and `finished(run_id)` as each run ends; `sbt2 run` shows it as a progress bar.
 
