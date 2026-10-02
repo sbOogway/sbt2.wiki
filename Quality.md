@@ -11,7 +11,7 @@ v1 had no lint, no type checking and no CI. v2 has all of them from day one.
 | **Book verification** | Replayed L2 deltas must match the next snapshot. See [[Data]]. |
 | **Lint + type checking** | ruff, pyright and import-linter, enforced by pre-commit hooks that CI runs. Warnings fail like errors: pyright runs with `--warnings`, and pytest turns any warning a test raises into a failure (`filterwarnings = ["error"]`), so a dependency's new deprecation fails the bump that brings it. Beyond its defaults, ruff enforces the function rules of `AGENTS.md`: at most three arguments, no boolean flag arguments, no commented-out code and a complexity cap. It also rejects access to private members, naive datetimes, unused arguments (an override that ignores one is marked `@override`) and magic numbers outside the tests, and runs its security rules (bandit) on the shipped code. The Typer commands in `cli.py` and pytest tests, whose fixtures arrive as arguments, are exempt from the argument limit. Pyright also fails on any use of a deprecated API. |
 | **Dependency audit** | Dependabot alerts and security updates watch `uv.lock` for known vulnerabilities and open a pull request with the fixed version. nautilus-trader isn't covered: it comes from Nautech's index, not PyPI. |
-| **CI** | **Woodpecker CI** (v3), self-hosted with rootless Podman, with GitHub as the forge. Pull requests from forks need approval before they run. |
+| **CI** | **Woodpecker CI** (v3), self-hosted with rootless Podman, with GitHub as the forge. Pull requests from forks need approval before they run. Each workspace member is tested with only itself and the members it declares installed. See *Test layout and CI* below. |
 
 nautilus_trader **v2** is **pinned to an exact release**, currently `2.0.0rc6.dev20260930`.
 
@@ -40,9 +40,27 @@ The `nautilus-bump` step of the live pipeline opens a `build(deps)` pull request
 
 Upgrading: release candidates still change the API (rc5 → rc6 renamed methods and fee-model arguments), so upgrades are deliberate. Bump the pin, run `uv run pytest -m characterization` first, then the golden-run tests (`uv run pytest -m golden`). A golden run includes funding, so a nautilus change to funding settlement fails CI.
 
+## Test layout and CI
+
+Each package carries its own tests; the root `tests/` holds the ones that span packages or test the repo.
+
+| Tree | Tests |
+|---|---|
+| `packages/sbt2-core/tests/` | `assets`, `data`, `run`, `spec`, `strategy`, `results`, `cli` and `realdata`. They run a test-local copy of the moving-average crossover (`crossover.py`) and other toy strategies, never `sbt2.strategies`. |
+| `packages/sbt2-strategies/tests/` | The example strategies: their parameters, and their bar handlers in a backtest engine on synthetic 1-minute bars (`bar_engine.py`). |
+| `tests/` | `golden` (core running the shipped strategies, the end-to-end contract of the `sbt2` distribution), `characterization` (pins nautilus and systemd, not an sbt2 package), `scripts`, the workspace smoke test `test_packages.py`, and the helpers the core tests share with them (`launchers.py`, `plotted.py`). |
+
+`sbt2-papers` has no tests tree until it has code.
+
+`uv run pytest` at the root runs all three trees (`testpaths`). The `--update-golden` option and the check that every test carries exactly one level marker (`unit`, `integration` or `e2e`) live in the root plugin `tests/pytest_sbt2.py`, loaded with `-p`, so they apply to every tree. pytest imports test files with `--import-mode=importlib`, which leaves `sys.path` alone; the folders holding helper modules are listed in its `pythonpath`. Batch children inherit the parent's `sys.path`, so they import test strategies by the same paths (`run_strategies:BuyThenSell`).
+
+Each member has a `dev` dependency group with only pytest and pytest-cov; the root `dev` group keeps every tool for local work.
+
+CI runs one test job per member: `uv sync --locked --package <member>` installs only that member and what it declares, so a dependency the member uses but doesn't declare fails its job. The job runs the member's tests with coverage measured on that package alone, from the member's own coverage config, and fails under **85%**. It uploads coverage and test results to Codecov under a flag named after the package (`sbt2-core`, `sbt2-strategies`). A separate job runs the root `tests/` on the whole workspace and uploads their results under the `tests` flag; the characterization tests run in their own job under the `characterization` flag.
+
 ## Nautilus characterization tests
 
-Characterization tests record how nautilus behaves **today** on the pinned wheel, whether or not that behavior is documented. They live in `tests/characterization/nautilus/` under the `characterization` pytest marker. They use a few synthetic ticks, need no network and run in CI with the rest of the suite.
+Characterization tests record how nautilus behaves **today** on the pinned wheel, whether or not that behavior is documented. They live in `tests/characterization/nautilus/` under the `characterization` pytest marker. They use a few synthetic ticks, need no network and run in their own CI job.
 
 Each test protects a design decision. When one fails after an upgrade, the decision it names has to be re-checked before the pin moves.
 
@@ -71,7 +89,7 @@ Findings from these tests that the design depends on:
 
 They pin how a transient systemd scope, started over D-Bus with `StartTransientUnit` around a running PID, caps a run's memory, which `batch` relies on (see *Memory cap* in [[Run]]). They talk to systemd with jeepney, as `SystemdScope` does. They live in `tests/characterization/systemd/` under the `characterization` and `systemd` markers. They're excluded by default and in CI, because they need a systemd user session and its D-Bus session bus, which the CI container doesn't have: `uv run pytest -m systemd`.
 
-`tests/run/test_systemd_scope.py` runs `batch` itself on `SystemdScope`, under the `systemd` marker too: a run under its cap is stored, a run over it raises `OutOfMemoryError`, and its scope is reset. Its no-session test isn't marked, and runs in CI. Every other `batch`, CLI and golden test leaves its children uncapped, and some replace the batch's private spawn of a child with scripted commands.
+`packages/sbt2-core/tests/run/test_systemd_scope.py` runs `batch` itself on `SystemdScope`, under the `systemd` marker too: a run under its cap is stored, a run over it raises `OutOfMemoryError`, and its scope is reset. Its no-session test isn't marked, and runs in CI. Every other `batch`, CLI and golden test leaves its children uncapped, and some replace the batch's private spawn of a child with scripted commands.
 
 | Pinned behavior | Protects |
 |---|---|
@@ -84,7 +102,7 @@ They pin how a transient systemd scope, started over D-Bus with `StartTransientU
 
 ## Golden-run tests
 
-They live in `tests/golden/` under the `golden` pytest marker and run in CI with the rest of the suite.
+They live in `tests/golden/` under the `golden` pytest marker and run in CI with the other root tests.
 
 - **Data:** their own synthetic catalog (`golden_catalog.py`), separate from the one the `execute` tests use. Two perps over five days, each with a trade and a mark price every minute at the same price, and funding every 8h on the epoch-aligned boundaries, cycling through positive and negative rates. BTCUSDT zigzags every 20h on a slow uptrend. ETHUSDT zigzags every 16h on a slow uptrend, then on the last day slides 200 USDT a minute for four minutes from 06:30.
 - **Candles:** the golden catalog also holds a flat 1-minute candle a minute at the trades' price, for the `*_candles.toml` specs, each the same spec as its trades twin with `bars = "candles"`. They settle the same funding but fill differently: at the last candle's close, in chunks of a quarter of the candle's volume, and a stop gapped through by a candle fills between its trigger and the candle's price (on trades it fills at the gapping trade's price). The ma_cross candles run also enters an hour later, since the trades run gets a one-trade bar at the data start.
@@ -97,10 +115,10 @@ They live in `tests/golden/` under the `golden` pytest marker and run in CI with
 
 ## Real-data tests
 
-They live in `tests/realdata/` under the `realdata` pytest marker. They're excluded by default and in CI, because they need a month of real data: `uv run pytest -m realdata`.
+They live in `packages/sbt2-core/tests/realdata/` under the `realdata` pytest marker. They're excluded by default and in CI, because they need a month of real data: `uv run pytest -m realdata`.
 
 - **Data:** the repo's gitignored `data/` folder. The run's pre-flight downloads and ingests the days it lacks, so the first run fetches the month (2.6 GB raw, 2.1 GB catalog). Results go to a throwaway folder.
-- **Spec:** `btcusdt_month.toml` runs `MovingAverageCross` with its default params (1h bars, 10/30, 0.1 BTC) on Bybit BTCUSDT for January 2025, on the `bybit_linear` venue profile.
+- **Spec:** `btcusdt_month.toml` runs the core tests' copy of `MovingAverageCross` (`crossover.py`) with its default params (1h bars, 10/30, 0.1 BTC) on Bybit BTCUSDT for January 2025, on the `bybit_linear` venue profile.
 - **Run:** through `sbt2 run`, as a user would.
 - **Checked:** the carry ledger has one payment at every funding settlement from the first fill to the end of the month (89 payments), and each one equals `−position × mark × rate`, to within 1e-8 USDT. The position is rebuilt from the fills, and the mark is the last `MarkPriceUpdate` at or before the settlement.
 
