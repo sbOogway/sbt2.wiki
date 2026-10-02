@@ -45,7 +45,7 @@ C4Container
 
   System_Boundary(sbt2, "sbt2") {
     Container(parent, "sbt2 parent process", "Python API or CLI", "download, ingest, spec loading, pre-flight, the test lock, batch orchestration, optimisation, reports")
-    Container(child, "Backtest process", "Python + nautilus_trader v2", "One fresh process per run, under a cgroup memory cap. Runs run.execute with the user's strategy")
+    Container(child, "Backtest process", "Python + nautilus_trader v2", "One fresh process per run, memory capped by the container engine or a systemd scope. Runs run.execute with the user's strategy")
     Container(notebook, "Notebook", "Jupyter + pandas", "Research through the data loaders")
     Container(userpkg, "Strategy package", "the user's Python package", "Strategies on the sbt2 base, installed next to sbt2")
     ContainerDb(config, "Packaged config", "TOML inside sbt2 and plug-in packages", "Venue profiles, source config, known gaps")
@@ -61,7 +61,7 @@ C4Container
   Rel(researcher, parent, "sbt2.backtest or sbt2 commands")
   Rel(researcher, notebook, "Explores ideas")
   Rel(parent, source, "Fetches", "HTTPS")
-  Rel(parent, child, "Spawns, caps over systemd D-Bus, then sends a resolved run spec", "stdin JSON")
+  Rel(parent, child, "Spawns, caps over systemd D-Bus with --launcher systemd, then sends a resolved run spec", "stdin JSON")
   Rel(parent, config, "Reads")
   Rel(parent, settings, "Reads")
   Rel(parent, userpkg, "Reads strategy metadata")
@@ -140,7 +140,7 @@ C4Component
       Component(spec, "spec", "Python", "Parse, expand, resolve, hash. Splits, venue profiles")
     }
     Boundary(mrun, "run", "module") {
-      Component(batch, "batch", "Python", "Fresh process per run, memory caps, parallelism = budget / per-run cap. Crashes on any failure")
+      Component(batch, "batch", "Python", "Fresh process per run, uncapped or in a systemd scope, parallelism = budget / per-run cap. Crashes on any failure")
       Component(preflight, "preflight", "Python", "Fetch missing data, coverage, instrument type, test lock")
     }
     Boundary(mresults, "results", "module") {
@@ -231,7 +231,7 @@ C4Dynamic
   Component(batch, "run.batch", "Python")
   ContainerDb(catalog, "Catalog", "ParquetDataCatalog")
   Component(preflight, "run.preflight", "Python")
-  Container(child, "Backtest process", "one per run, memory cap")
+  Container(child, "Backtest process", "one per run")
   Component(store, "results.store", "ResultStore")
   ContainerDb(results, "Results store", "parquet + DuckDB")
 
@@ -263,7 +263,7 @@ C4Deployment
     Deployment_Node(session, "User session", "systemd --user") {
       Container(parent, "sbt2 parent process", "Python", "Python API or CLI, orchestration")
       Container(notebook, "Notebook", "Jupyter")
-      Deployment_Node(scope, "Transient scope, one per run", "systemd --user transient scope via D-Bus StartTransientUnit, cgroup MemoryMax, MemorySwapMax=0") {
+      Deployment_Node(scope, "Transient scope, one per run, with --launcher systemd", "systemd --user transient scope via D-Bus StartTransientUnit, cgroup MemoryMax, MemorySwapMax=0") {
         Container(child, "Backtest process", "Python + nautilus_trader 2.0.0rc6.dev20260930")
       }
     }

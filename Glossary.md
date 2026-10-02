@@ -118,5 +118,6 @@ Terms used across this wiki, grouped by topic.
 | **`SimulationModule`** | nautilus's hook for adding custom behaviour to a simulated venue. |
 | **Asset class / asset profile** | A plug-in (`AssetProfile`) for one nautilus `AssetClass` + `InstrumentClass` pair, e.g. `CRYPTOCURRENCY` / `SWAP`: instrument type, calendar, annualization, carry, margin defaults, valuation price and buy-and-hold convention. See [[Asset classes]]. |
 | **Root (`SBT2_HOME`)** | The one directory holding an installed sbt2's raw files, catalog, results and settings; overridable per project or call. See [[Architecture]]. |
-| **Pre-flight** | [[Run]]'s checks before a run starts: data coverage and instrument types. No memory estimate; the per-run cap is the guard. |
-| **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. The per-run memory cap, set with swap off (`MemorySwapMax=0`); a run over it is killed and the batch crashes with the error. |
+| **Pre-flight** | [[Run]]'s checks before a run starts: data coverage and instrument types. No memory estimate; the memory limit is the guard. |
+| **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. The per-run memory cap under `--launcher systemd`, set with swap off (`MemorySwapMax=0`); a run over it is killed and the batch crashes with the error. |
+| **Launcher** | How `batch` starts each run: `uncapped` (the default, memory left to the machine or container) or `systemd` (a capped transient scope). See [[Run]]. |

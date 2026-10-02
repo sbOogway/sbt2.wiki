@@ -87,7 +87,7 @@ Findings from these tests that the design depends on:
 
 ## systemd characterization tests
 
-They pin how a transient systemd scope, started over D-Bus with `StartTransientUnit` around a running PID, caps a run's memory, which `batch` relies on (see *Memory cap* in [[Run]]). They talk to systemd with jeepney, as `SystemdScope` does. They live in `tests/characterization/systemd/` under the `characterization` and `systemd` markers. They're excluded by default and in CI, because they need a systemd user session and its D-Bus session bus, which the CI container doesn't have: `uv run pytest -m systemd`.
+They pin how a transient systemd scope, started over D-Bus with `StartTransientUnit` around a running PID, caps a run's memory, which `--launcher systemd` relies on (see *Memory cap* in [[Run]]). They talk to systemd with jeepney, as `SystemdScope` does. They live in `tests/characterization/systemd/` under the `characterization` and `systemd` markers. They're excluded by default and in CI, because they need a systemd user session and its D-Bus session bus, which the CI container doesn't have: `uv run pytest -m systemd`.
 
 `packages/sbt2-core/tests/run/test_systemd_scope.py` runs `batch` itself on `SystemdScope`, under the `systemd` marker too: a run under its cap is stored, a run over it raises `OutOfMemoryError`, and its scope is reset. Its no-session test isn't marked, and runs in CI. Every other `batch`, CLI and golden test leaves its children uncapped, and some replace the batch's private spawn of a child with scripted commands.
 
@@ -98,7 +98,7 @@ They pin how a transient systemd scope, started over D-Bus with `StartTransientU
 | A child under the cap runs to completion, and its scope disappears within 5 s | Runs within their cap are unaffected |
 | A killed scope stays loaded until `ResetFailedUnit` | `batch` reading `Result`, then resetting |
 | With `MemoryMax` alone, a child over the cap survives by swapping (skipped on hosts without swap) | `MemorySwapMax=0` in `batch` |
-| Without a user session bus, jeepney opens no connection and raises `KeyError` | The up-front session check in `batch` |
+| Without a user session bus, jeepney opens no connection and raises `KeyError` | The up-front session check in `SystemdScope.check` |
 
 ## Golden-run tests
 

@@ -13,7 +13,7 @@ Everything on this page is `sbt2.core`, in the `sbt2-core` distribution; module 
 | [[Data]] | raw files, the catalog | `sources` (the source adapters), `download` (network → raw), `ingest` (raw → catalog, the only catalog writer), `catalog` (the reader: coverage from nautilus's catalog, notebook loaders; the writer ingest uses) |
 | [[Spec]] | what to run and on which dates | parse and expand spec files, **resolve and hash**, splits, venue profiles |
 | [[Strategy]] | the strategy base | the thin base over nautilus's `Strategy` (metadata, search space, bar subscriptions, warm-up gate), strategy loading and parameter resolution, the drawdown guard |
-| [[Run]] | executing backtests | pre-flight (fetching missing data, checks, the test lock), `execute` (one backtest in-process: the engine), `batch` (fresh processes, memory caps) |
+| [[Run]] | executing backtests | pre-flight (fetching missing data, checks, the test lock), `execute` (one backtest in-process: the engine), `batch` (fresh processes, the launcher, parallelism) |
 | [[Results]] | stored runs | `RunOutput` and the output sink, the `ResultStore` interface and backend, metrics, the `Report`, tearsheets and benchmarks |
 | `optimise` | nothing | the optimiser interface, grid search, objectives; runs its candidates through `run.batch` |
 | `api` | nothing | `sbt2.core.backtest`: the one core both front-ends call |

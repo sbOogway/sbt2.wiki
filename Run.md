@@ -8,7 +8,7 @@ Three parts:
 |---|---|
 | `preflight` | Fetches missing data, runs the coverage and instrument checks and enforces the test lock, before anything starts. |
 | `execute` | **One backtest, in the current process** (the engine). Resolved spec + output sink in. Knows nothing of processes, batches or storage. |
-| `batch` | Fresh processes, memory caps, parallelism. |
+| `batch` | Fresh processes, their launcher (and memory cap, if it sets one), parallelism. |
 
 Tests call `execute` directly with a temp-folder sink; `api` and `optimise` call `batch`.
 
@@ -53,8 +53,8 @@ The streaming **chunk size** is fixed per data type in the run settings (see bel
 
 ## batch
 
-1. A check that the **systemd user session** is there (see *Memory cap* below), then **preflight** for every run. Without a session the batch is refused before anything is fetched.
-2. **Execute** each run in a **fresh process** (never a reused pool worker) under a hard memory cap. A fresh process is needed for the cap to apply, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. The parent picks one **batch id** (a uuid7) for the whole call and each run's run_id (a uuid7), and the child opens its sink with both from the `ResultStore` and writes straight into `runs/{run_id}/`.
+1. The launcher's **check** (for `SystemdScope`, that the systemd user session is there; see *Memory cap* below), then **preflight** for every run. A failed check refuses the batch before anything is fetched.
+2. **Execute** each run in a **fresh process** (never a reused pool worker), under a hard memory cap when the launcher sets one. A fresh process is needed for a cap to apply per run, and it guarantees no nautilus global state (such as its logging setup) leaks between runs. The parent picks one **batch id** (a uuid7) for the whole call and each run's run_id (a uuid7), and the child opens its sink with both from the `ResultStore` and writes straight into `runs/{run_id}/`.
 3. **Finish.** The child's sink computes the headline metrics and writes the run's summary last (see [[Results]]); the run then shows in `sbt2 runs list`. The parent writes nothing to the store.
 4. **On any failure, the program crashes.** If a run fails for any reason (strategy error, data error, out of memory), `batch` stops the other runs and exits with the error, naming the failed run and its folder. No retries, no cleanup. A failed run has no summary, so it doesn't show up in `sbt2 runs list`; its partial folder stays on disk for inspection until you delete it.
 
@@ -70,20 +70,29 @@ A batch is any list of run specs: parts, parameters, symbols, strategies or an o
 | `sources` | The data source a venue profile names, by name, for pre-flight. |
 | `folders` | The `raw/` and `catalog/` folders pre-flight fetches into. |
 | `settings` | The `RunSettings` each child's `execute` gets. |
-| `launcher` | Caps each child's memory (see below). |
+| `launcher` | Starts each child under its memory cap, or under none (see below). |
 | `memory` | `Memory(budget, per_run)`, in bytes (see *Run settings*). |
 
 `progress` hears `planned(runs)` once and `finished(run_id)` as each run ends; `sbt2 run` shows it as a progress bar.
 
 **The child** is `python -m sbt2.core.run`, which `batch` starts itself with that literal command, so ruff's `S603` stays on. It waits on stdin for its order. The parent writes its order to the child's stdin as one JSON document: the run_id and batch id, its own `sys.path`, the resolved spec as its hashed document plus its `source`, the known gaps as `Gap` strings, the store's locator, the run settings and the error file. The child puts `sys.path` in place first, so it imports the strategy the same way the parent did, then rebuilds the spec with `ResolvedRunSpec.from_document`, the gaps with `Gap.from_str` and the store with `open_store`. Nothing is unpickled, so ruff's `S301` stays on. The child inherits the parent's stdout and stderr, so its logs and nautilus's show up live; `--log-file` gets the parent's records only. On an error the child writes it to a file the parent reads, so the batch's error carries the child's own message.
 
-**The launcher** is the abstract base class `Launcher`: `check()` before pre-flight, `cap(run_id, pid, memory_max)` once the child is running, and `out_of_memory(run_id)` after a child fails. `batch` sends a child its order only after `cap` returns, so the child does no work uncapped; if `cap` fails, the child is terminated with the rest. Each launcher names the `sys.platform` values it serves in `platforms`, and `launcher_for(platform)` picks one from an explicit registry in `sbt2.run.launchers`; the CLI calls it with `sys.platform`. `SystemdScope` serves `linux` and is the only one (see *Memory cap*), so on any other platform `launcher_for` raises `UnsupportedPlatformError` before any run starts. Supporting another platform means writing its launcher and adding it to the registry. Tests use a launcher that leaves the child uncapped, so the CLI and golden tests run in CI, where there is no systemd.
+**The launcher** is the abstract base class `Launcher`: `check()` before pre-flight, `cap(run_id, pid, memory_max)` once the child is running, and `out_of_memory(run_id)` after a child fails. `batch` sends a child its order only after `cap` returns, so a capped child does no work uncapped; if `cap` fails, the child is terminated with the rest. Each launcher has a `name`, and `launcher_named(name)` picks one from an explicit registry in `sbt2.core.run.launchers`, raising `UnknownLauncherError` with the known names otherwise. `sbt2 run --launcher` passes it the name (see [[CLI]]). There are two:
+
+| Launcher | Name | What it does |
+|---|---|---|
+| `Uncapped` | `uncapped` (the default) | Sets no cap: `check` and `cap` do nothing and `out_of_memory` is always false. The machine or the container engine limits memory, as in a container, which has no systemd user session. |
+| `SystemdScope` | `systemd` | Caps each child in its own transient systemd scope (see *Memory cap*). Where there is no systemd user session, its `check` raises `NoUserSessionError`; there is no platform check. |
+
+Another launcher is a subclass with its own `name`, added to the registry. Tests use a launcher that leaves the child uncapped and records the cap it would get.
 
 **On a failure**, the other running children get SIGTERM, then SIGKILL after 5 s, and runs not yet started never start.
 
 ### Memory cap
 
-Each child runs in its own transient systemd scope, named after its run. `SystemdScope` talks to the user's systemd over its D-Bus session bus, with [jeepney](https://pypi.org/project/jeepney/), and runs no subprocess:
+Only `--launcher systemd` caps each run. Under `uncapped`, `memory.per_run` still sets how many runs go at once, but nothing enforces it: a run killed by the container engine's OOM killer fails like any other run, a `RunFailedError` reading that its process exited with code −9, not an `OutOfMemoryError`.
+
+Under `SystemdScope`, each child runs in its own transient systemd scope, named after its run. `SystemdScope` talks to the user's systemd over its D-Bus session bus, with [jeepney](https://pypi.org/project/jeepney/), and runs no subprocess:
 
 - **`cap`** calls `StartTransientUnit` on `org.freedesktop.systemd1.Manager` for `sbt2-{run_id}.scope`, mode `fail`, with the properties `PIDs=[pid]`, `MemoryMax={memory.per_run}` and `MemorySwapMax=0`. It returns once the unit's start job reports `done` in the `JobRemoved` signal, and raises on any other job result.
 - **`out_of_memory`** reads the scope's `Result` and, unless it is `success`, resets the scope with `ResetFailedUnit`. A scope that is already gone reads as `success`.
@@ -96,7 +105,7 @@ What systemd does, pinned in [[Quality]]:
 - **A PID is in the scope once its start job is done**, so a child blocked on stdin until `cap` returns does all its work under the cap.
 - **Under the cap**, the child runs normally and its scope disappears a few milliseconds after it exits.
 - **A killed scope stays loaded** as a failed unit until `ResetFailedUnit` resets it. `batch` reads `Result` first, then resets it.
-- **Without a user session bus** (no `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR`, as in CI and most containers), no D-Bus connection opens: jeepney raises `KeyError` for the missing address. That is why `batch` checks for the session up front, before it starts any child. There is no fallback: an address-space rlimit counts virtual memory, and an empty nautilus engine reserves 2.6 GB of it for 196 MB resident, so it can't serve as a cap.
+- **Without a user session bus** (no `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR`, as in CI and most containers), no D-Bus connection opens: jeepney raises `KeyError` for the missing address. That is why `SystemdScope` checks for the session up front, before `batch` starts any child. An address-space rlimit can't stand in for the scope: it counts virtual memory, and an empty nautilus engine reserves 2.6 GB of it for 196 MB resident. Without systemd, use the `uncapped` launcher and let the container engine limit memory.
 
 **Cost of a fresh process**, measured once on a 20-core machine by timing each step in a new process (median of 10):
 
@@ -111,7 +120,7 @@ So each run pays about 0.35 s and 200 MB before it starts, mostly for sbt2's own
 
 ### Run settings
 
-Machine settings that never change results, so they're not in the run spec: `memory.budget` (total for a batch), `memory.per_run` (the cgroup cap of each child) and the chunk size per data type. They have built-in defaults, overridable in `settings.toml` under the root (see [[Architecture]]), and for one invocation by `sbt2 run --memory-budget` and `--memory-per-run` (see [[CLI]]).
+Machine settings that never change results, so they're not in the run spec: `memory.budget` (total for a batch), `memory.per_run` (the memory each child is planned for, and its cgroup cap under `--launcher systemd`) and the chunk size per data type. They have built-in defaults, overridable in `settings.toml` under the root (see [[Architecture]]), and for one invocation by `sbt2 run --memory-budget` and `--memory-per-run` (see [[CLI]]).
 
 - `memory.per_run` defaults to **4G**. The month of real data in [[Quality]] runs under it.
 - `memory.budget` defaults to **half the machine's memory**, and at least one run's. A budget below `memory.per_run` is refused.
@@ -119,4 +128,4 @@ Machine settings that never change results, so they're not in the run spec: `mem
 
 ## Errors
 
-Typed errors: no systemd user session (`NoUserSessionError`), missing data, instrument/asset-class mismatch, snapshot buffer overflow, liquidation without quotes (the pre-flight ones share `PreflightError`), test already seen, strategy error, data error. On error `execute` stops and raises. `batch` stops the whole program with a `RunFailedError` that carries the failed run's `run_id` and `folder` and the child's error; out of memory is its subclass `OutOfMemoryError`, naming the cap. Nothing here prints; it logs.
+Typed errors: unknown launcher (`UnknownLauncherError`), no systemd user session under `--launcher systemd` (`NoUserSessionError`), missing data, instrument/asset-class mismatch, snapshot buffer overflow, liquidation without quotes (the pre-flight ones share `PreflightError`), test already seen, strategy error, data error. On error `execute` stops and raises. `batch` stops the whole program with a `RunFailedError` that carries the failed run's `run_id` and `folder` and the child's error; out of memory under the systemd scope is its subclass `OutOfMemoryError`, naming the cap. Nothing here prints; it logs.
