@@ -79,11 +79,12 @@ cli      ─► api, data
 
 ## Root
 
-Everything a user's runs produce lives under one **root**: `SBT2_HOME`, default `~/.local/share/sbt2`, overridable per project (`--root`) or per call (`root=`).
+Everything a user's data and runs produce lives under one **data root**, which every command that reads or writes data needs: `--data PATH`, else the `SBT2_DATA` environment variable; the Python API takes it per call (`root=`). There is no default and no fallback to the working directory: without either, a command exits with a usage error naming both, and creates nothing. A container mounts its data volume at a fixed path and sets `SBT2_DATA`. A different disk per folder is done with symlinks or volume mounts.
 
 ```
-$SBT2_HOME/
+$SBT2_DATA/
 ├── settings.toml  run settings (memory budget, per-run cap, chunk sizes); optional, defaults built in
+├── known_gaps.toml  days each source confirmed it lacks, one list per source; optional, none when missing
 ├── raw/           downloads, one folder per source, the source's own file names kept
 ├── catalog/       nautilus ParquetDataCatalog
 └── results/       default ResultStore backend
@@ -91,7 +92,7 @@ $SBT2_HOME/
     └── index                    DuckDB view over runs/*/summary.parquet; nothing writes to it
 ```
 
-Venue profiles, source config and known gaps are not under the root: they ship inside the package that provides them (sbt2 itself for Bybit, or a plug-in), versioned with it.
+Venue profiles are not under the root: they ship inside the package that provides them (sbt2 itself for Bybit, or a plug-in), versioned with it. The known gaps describe the data held, so they live with it. Results hold no absolute paths, so a data root can be moved or mounted elsewhere and its runs still read back.
 
 ## Key concepts
 

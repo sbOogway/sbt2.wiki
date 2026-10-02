@@ -19,9 +19,9 @@
 |---|---|---|
 | `--log-level DEBUG\|INFO\|WARNING\|ERROR` | global, before the command | Level of the `sbt2` logger and of nautilus's stdout log. Default `INFO`. |
 | `--log-file PATH` | global | Also write the `sbt2` log to a file. |
-| `--root PATH` | global | The root: `raw/`, `catalog/`, `results/` and `settings.toml` live under it. Default `$SBT2_HOME`, else `~/.local/share/sbt2`. |
+| `--data PATH` | every command that reads or writes data, after the command | The data root: `raw/`, `catalog/`, `results/`, `known_gaps.toml` and `settings.toml` live under it. Default `$SBT2_DATA`; required, so with neither the command exits with status 2, naming both, and creates nothing. |
 
-Venue profiles and source config come from sbt2 and installed plug-ins (see [[Data sources]]); nothing is read from the working directory.
+Venue profiles come from sbt2 and installed plug-ins, the known gaps from the data root's `known_gaps.toml` (see [[Data sources]]); nothing is read from the working directory.
 
 An unknown run, batch or benchmark, or a failed run given to `report tearsheet`, fails like any other command: logged, exit status 1.
 

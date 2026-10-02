@@ -90,8 +90,9 @@ Fetched automatically. Before a run starts, missing days are downloaded and inge
 
 ## Storage and config
 
-- One **root** holds everything a user's runs produce: `SBT2_HOME`, default `~/.local/share/sbt2`, overridable per project (`--root`) or per call (`root=`). Data downloaded once serves every project. Layout on [[Architecture]].
-- Venue profiles, source config and known gaps **ship inside the package** that provides them: sbt2 itself for Bybit, or a plug-in package.
+- One **data root** holds everything a user's data and runs produce: `--data`, else `SBT2_DATA`, per call `root=` in the API. It is required, with no default and no fallback to the working directory. Data downloaded once serves every project. Layout on [[Architecture]].
+- Venue profiles **ship inside the package** that provides them: sbt2 itself for Bybit, or a plug-in package.
+- The known gaps describe the data held, so they live in the data root's `known_gaps.toml`, edited by hand.
 - Run settings (memory budget, per-run cap, chunk sizes) have built-in defaults, overridable in `settings.toml` under the root.
 
 ## Plug-ins

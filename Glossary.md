@@ -56,7 +56,7 @@ Terms used across this wiki, grouped by topic.
 | **Bar** | Open/high/low/close/volume over a fixed interval, built by nautilus during the run (an `INTERNAL` bar type) from trades or from 1-minute candles. |
 | **Bar source** | What a run's declared bars are built from, named by the run spec's `bars` key: a `BarSource` subclass; `TradeBars` and `CandleBars` are the built-in ones. See [[Spec]]. |
 | **Candle** | A 1-minute bar as the source serves it (an `EXTERNAL` bar type), stored in the catalog and stamped 1 ns before its close. The only bars that are stored. |
-| **Known gaps** | Per-source list of days confirmed missing at the source. The coverage check allows them and records them in the run's summary. See [[Data sources]]. |
+| **Known gaps** | Per-source list of days confirmed missing at the source, in the data root's `known_gaps.toml`. The coverage check allows them and records them in the run's summary. See [[Data sources]]. |
 | **RPI trades** | Bybit's Retail Price Improvement trades, marked in its dumps. [[Deferred]]. |
 
 ## Strategy
@@ -117,7 +117,7 @@ Terms used across this wiki, grouped by topic.
 | **Actor** | A nautilus component that receives events but doesn't trade. |
 | **`SimulationModule`** | nautilus's hook for adding custom behaviour to a simulated venue. |
 | **Asset class / asset profile** | A plug-in (`AssetProfile`) for one nautilus `AssetClass` + `InstrumentClass` pair, e.g. `CRYPTOCURRENCY` / `SWAP`: instrument type, calendar, annualization, carry, margin defaults, valuation price and buy-and-hold convention. See [[Asset classes]]. |
-| **Root (`SBT2_HOME`)** | The one directory holding an installed sbt2's raw files, catalog, results and settings; overridable per project or call. See [[Architecture]]. |
+| **Data root (`SBT2_DATA`)** | The one directory holding raw files, catalog, results, known gaps and settings; given by `--data` or `SBT2_DATA`, required, with no default. See [[Architecture]]. |
 | **Pre-flight** | [[Run]]'s checks before a run starts: data coverage and instrument types. No memory estimate; the memory limit is the guard. |
 | **cgroup `MemoryMax`** | A Linux kernel limit on a process's memory. The per-run memory cap under `--launcher systemd`, set with swap off (`MemorySwapMax=0`); a run over it is killed and the batch crashes with the error. |
 | **Launcher** | How `batch` starts each run: `uncapped` (the default, memory left to the machine or container) or `systemd` (a capped transient scope). See [[Run]]. |

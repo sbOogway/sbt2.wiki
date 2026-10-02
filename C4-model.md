@@ -48,10 +48,11 @@ C4Container
     Container(child, "Backtest process", "Python + nautilus_trader v2", "One fresh process per run, memory capped by the container engine or a systemd scope. Runs run.execute with the user's strategy")
     Container(notebook, "Notebook", "Jupyter + pandas", "Research through the data loaders")
     Container(userpkg, "Strategy package", "the user's Python package", "Strategies on the sbt2 base, installed next to sbt2")
-    ContainerDb(config, "Packaged config", "TOML inside sbt2 and plug-in packages", "Venue profiles, source config, known gaps")
+    ContainerDb(config, "Packaged config", "TOML inside sbt2 and plug-in packages", "Venue profiles")
 
-    Boundary(disk, "Root ($SBT2_HOME) on local disk", "default ~/.local/share/sbt2") {
+    Boundary(disk, "Data root ($SBT2_DATA) on local disk", "required: --data or SBT2_DATA") {
       ContainerDb(settings, "Run settings", "settings.toml", "Memory budget, per-run cap, chunk sizes; optional")
+      ContainerDb(gaps, "Known gaps", "known_gaps.toml", "Days each source confirmed it lacks; optional")
       ContainerDb(raw, "Raw files", "raw/", "Downloads with the source's own file names")
       ContainerDb(catalog, "Catalog", "nautilus ParquetDataCatalog", "Instruments, L2 deltas, trades, 1-minute candles, funding and mark prices; one file per instrument, type, day. Nautilus builds the declared bars from trades or candles at run time")
       ContainerDb(results, "Results store", "parquet + DuckDB view", "runs/{run_id} with a summary each; index = view over summaries")
@@ -64,6 +65,7 @@ C4Container
   Rel(parent, child, "Spawns, caps over systemd D-Bus with --launcher systemd, then sends a resolved run spec", "stdin JSON")
   Rel(parent, config, "Reads")
   Rel(parent, settings, "Reads")
+  Rel(parent, gaps, "Reads")
   Rel(parent, userpkg, "Reads strategy metadata")
   Rel(child, userpkg, "Imports the strategy")
   Rel(parent, raw, "Writes, then ingests")
@@ -267,7 +269,7 @@ C4Deployment
         Container(child, "Backtest process", "Python + nautilus_trader 2.0.0rc6.dev20260930")
       }
     }
-    Deployment_Node(disk, "Local disk", "root: $SBT2_HOME, default ~/.local/share/sbt2") {
+    Deployment_Node(disk, "Local disk", "data root: $SBT2_DATA or --data") {
       ContainerDb(raw, "Raw files", "raw/")
       ContainerDb(catalog, "Catalog", "catalog/")
       ContainerDb(results, "Results store", "results/")

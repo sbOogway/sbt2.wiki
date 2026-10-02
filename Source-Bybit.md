@@ -29,7 +29,7 @@ Raw files go under `raw/bybit/linear/{SYM}/` in the root, one per UTC day, dumps
 | Mark price | `mark_price/{SYM}{YYYY-MM-DD}.json` | the two kline responses, as returned |
 | 1-minute candles | `candles/{SYM}{YYYY-MM-DD}.json` | nautilus `to_dict` bars, stamped at their close |
 
-Each data type is one **channel** in the adapter's registry tuple: its name in the shipped config (`trades`, `funding`, `mark_price`, `candles`, as used by `known_gaps`), its raw path, its origin (a dump URL or a REST fetch) and its parser. A new Bybit data type is one new channel.
+Each data type is one **channel** in the adapter's registry tuple: its name in `known_gaps.toml` (`trades`, `funding`, `mark_price`, `candles`), its raw path, its origin (a dump URL or a REST fetch) and its parser. A new Bybit data type is one new channel.
 
 Instrument ids are `{SYM}-LINEAR.BYBIT`. REST calls sbt2 makes itself use httpx; proxies come from the environment (`HTTPS_PROXY`, `ALL_PROXY`), and nautilus's client gets the same https proxy. Nautilus's own retries are off, since download schedules retries. A symbol Bybit doesn't list (error 10001, symbol invalid) is reported as missing.
 

@@ -26,8 +26,8 @@ Each decision with its reason. Newest decisions go at the bottom of their sectio
 | `data` module is the only catalog reader | Engine, runner, research and the CLI stopped reading the catalog each in their own way. |
 | Dated instrument-spec snapshots, pinned by ingest | Re-downloading a spec must not silently change old runs. |
 | Carry data in the catalog, streamed with the run | Stays inside the run's window like all other data; nautilus's simulated venue settles it from the stream. |
-| Per-source known-gaps list, shipped with the source | A day missing at the source shouldn't block every run over it, but gaps are accepted deliberately and recorded, never silently. |
-| `Source` is an abstract base class that owns the behaviour every source shares | Sources are the first plug-in point, so a new source writes only what is specific to it: raw paths, parsing and instrument ids. Holding known gaps, building them from the config table and picking data types by name live once in the base. Replaces a `Source` protocol with free functions for the shared behaviour. |
+| Per-source known-gaps list, kept in the data root's `known_gaps.toml` | A day missing at the source shouldn't block every run over it, but gaps are accepted deliberately and recorded, never silently. They describe the data held, not configuration, so they live with the data; a missing file means none. Replaces `config/sources.toml`. |
+| `Source` is an abstract base class that owns the behaviour every source shares | Sources are the first plug-in point, so a new source writes only what is specific to it: raw paths, parsing and instrument ids. Holding known gaps, building them from the source's list in the known gaps file and picking data types by name live once in the base. Replaces a `Source` protocol with free functions for the shared behaviour. |
 
 ## Backtesting
 
@@ -94,7 +94,7 @@ Details in [[Library]].
 | Test runs can't be deleted, and count from the moment they start | The lock reads them from the results store; no separate ledger to keep in sync. |
 | No record of which code or data a run used: no git revision, package hash or data fingerprint | For a single user they cost more than they give. The spec hash and the known gaps are recorded. |
 | Missing data is fetched automatically before a run, from the source the venue profile names | The user shouldn't manage downloads and ingests to run a backtest. |
-| One configurable root, `SBT2_HOME` (default `~/.local/share/sbt2`); venue profiles, source config and known gaps ship in the package that provides them | Paths relative to the working directory break once sbt2 is installed elsewhere; data downloaded once serves every project. |
+| One required data root, `--data` or `SBT2_DATA`, with no default; venue profiles ship in the package that provides them | Paths relative to the working directory break once sbt2 is installed elsewhere or runs in a container, which mounts its data volume at a fixed path and sets `SBT2_DATA`; data downloaded once serves every project. `raw/`, `catalog/`, `results/` and the known gaps stay under the one root; a different disk per folder is a symlink or a volume mount. Replaces the `./data` default. |
 | Sources and venue profiles are entry-point plug-ins; Bybit registers the same way | Other packages can add venues and sources without a release of sbt2. |
 | Output: `Report` object, HTML tearsheet, CLI summary table; every run is also stored | For notebooks, for judging a strategy, and for the terminal. |
 | Published against a stable `nautilus-trader` from PyPI | A published package can't carry the Nautech index pin to its users. |

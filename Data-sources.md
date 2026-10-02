@@ -4,13 +4,13 @@ The framework is source-agnostic, just as it is asset-class-agnostic (see [[Asse
 
 ## The adapter interface
 
-Each adapter subclasses `Source`, the abstract base class in `data/sources/base.py`. Other modules get one with `sbt2.core.data.sources.source(name, config)` and never import an adapter.
+Each adapter subclasses `Source`, the abstract base class in `data/sources/base.py`. Other modules get one with `sbt2.core.data.sources.source(name, known_gaps_file)` and never import an adapter.
 
 A subclass implements what is specific to its source:
 
 | Member | What it gives |
 |---|---|
-| `name` | class variable: the source's table in the shipped config, e.g. `"bybit"` |
+| `name` | class variable: the source's list in `known_gaps.toml`, e.g. `"bybit"` |
 | `data_types` | the nautilus types served as one raw file per UTC day (e.g. `TradeTick`, `FundingRateUpdate`, `MarkPriceUpdate`) |
 | `day_file(symbol, data_type, day)` | a `RawFile` for that day |
 | `instrument_snapshot(symbol, taken_on)` | a `RawFile` for today's instrument spec, named with the date it's taken on |
@@ -23,20 +23,20 @@ The base owns what every source shares:
 
 | Member | What it gives |
 |---|---|
-| `Source.from_config(table)` | the source built from its config table, with the table's known gaps below turned into `Gap` values through `instrument_id` and the source's config names for its data types |
+| `Source.listing(entries)` | the source built from its list in `known_gaps.toml`, each entry turned into a `Gap` through `instrument_id` and the source's names for its data types |
 | `known_gaps` | the gaps below, as (instrument id, data type, day) |
 | `served(names)` | the served data types with those nautilus names, all of them when none are given; an unserved name raises `UnsupportedDataTypeError` listing what the source serves |
 | `is_known_gap(symbol, data_type, day)` | whether that day is a known gap, so download and ingest skip it |
 
-A subclass is constructible from its known gaps alone, since `from_config` builds it that way. The config names a data type by its nautilus name (`TradeTick`) unless the source overrides `_config_data_type`, as Bybit does with its channel names (`trades`).
+A subclass is constructible from its known gaps alone, since `listing` builds it that way. The known gaps file names a data type by its nautilus name (`TradeTick`) unless the source overrides `_listed_data_type`, as Bybit does with its channel names (`trades`).
 
 A `RawFile` is a path under the raw root plus its **origin**: either a URL that download fetches itself (a 404 means missing), or a coroutine returning the file's bytes, for data the source fetches from an API; it raises `MissingAtSourceError` when the source has nothing. Download stays source-agnostic either way: it owns scheduling, retries, `.part` files and the missing-days summary.
 
-A source ships its config inside the package that provides it (sbt2 itself for Bybit) and registers under the `sbt2.sources` **entry point**, so another package can add a source without a release of sbt2.
+A source ships inside the package that provides it (sbt2 itself for Bybit) and registers under the `sbt2.sources` **entry point**, so another package can add a source without a release of sbt2.
 
 ## Known gaps
 
-Sources sometimes lack a day (e.g. a missing dump file). Each source keeps a **known-gaps list** in its shipped config (`known_gaps`, e.g. `{ symbol = "BTCUSDT", data = "trades", day = 2020-03-25 }`): (instrument, data type, day) entries confirmed as unavailable at the source. [[Run]]'s coverage check allows these days and records them in the run's summary; any other missing day still fails the run. A gap is added to the list deliberately, never automatically. A day the source serves with no rows is not a gap: ingest writes it as a zero-row file (see [[Data]]).
+Sources sometimes lack a day (e.g. a missing dump file). Each source keeps a **known-gaps list** in the data root's `known_gaps.toml`, one list per source (e.g. `bybit = [{ symbol = "BTCUSDT", data = "trades", day = 2020-03-25 }]`): (instrument, data type, day) entries confirmed as unavailable at the source. A missing file means no known gaps; `known_gaps(file)` gives every source's, for `sbt2 data status`. The file is edited by hand. [[Run]]'s coverage check allows these days and records them in the run's summary; any other missing day still fails the run. A gap is added to the list deliberately, never automatically. A day the source serves with no rows is not a gap: ingest writes it as a zero-row file (see [[Data]]).
 
 | Source | Status | Page |
 |---|---|---|
