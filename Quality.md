@@ -64,6 +64,8 @@ Parallel steps share the checkout, so each Python step keeps its environment and
 
 Core and workspace coverage enable `concurrency = ["multiprocessing"]` to measure the children forked from the forkserver. The subprocess patch remains enabled for commands started outside multiprocessing. Without multiprocessing support, the child runner and order receiver execute successfully but their work is absent from the coverage report.
 
+The batch failure tests also cover a running child that ignores SIGTERM: another child fails only after the resistant child confirms its signal handler is installed. Cleanup must kill the resistant child and start no further run, an edge case of the existing failure behavior.
+
 ## Protocol checks
 
 The protocol (*Protocol* on [[Architecture]]) lives in [sbt2-protocol](https://github.com/sbOogway/sbt2-protocol), which checks itself: its prek hooks, run by its own Woodpecker pipeline, are the official `bufbuild/buf` hooks pinned to a buf release (v1.73.0), and prek builds buf with the Go toolchain the hooks name, so neither a developer nor a CI image installs buf.
