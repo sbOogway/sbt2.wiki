@@ -131,7 +131,7 @@ Terms used across this wiki, grouped by topic.
 
 | Term | Meaning |
 |---|---|
-| **Protocol** | The protobuf messages the GUI and the server exchange, defined once in its own repo, sbt2-protocol (package `sbt2.protocol.v1`), which sbt2 pins as the `sbt2-protocol/` submodule; both sides generate their code from it. See [[Architecture]]. |
+| **Protocol** | The protobuf messages the GUI and the server exchange, defined once in `sbt2-protocol/` (package `sbt2.protocol.v1`); both sides generate their code from it. See [[Architecture]]. |
 | **Envelope** | The one message per binary WebSocket frame: `ClientMessage` from the GUI, `ServerMessage` from the server, each a `request_id` and a `oneof body`. |
 | **Request id** | The non-zero number a client gives a request; every answer carries it back. A push carries `0`. |
 | **Push / subscription id** | A `ServerMessage` the server sends unasked, with `request_id = 0` and the `subscription_id` it belongs to. |
@@ -144,6 +144,6 @@ Terms used across this wiki, grouped by topic.
 | **Chunked reply** | An answer split over several `ServerMessage`s with the request's `request_id`, numbered by `index` and closed by `last`, each at most 1 MiB. |
 | **Outgoing queue** | The messages waiting to be sent to one client, at most `queue_size` (256); a client that falls further behind is closed with WebSocket code 1013. |
 | **Health check** | `GET /health` on the server's port, answered `200 OK` without a token, before any WebSocket upgrade. |
-| **buf** | The protobuf tool sbt2-protocol uses to format and lint its `.proto` files and reject breaking changes against `main`. sbt2 doesn't use it. See [[Quality]]. |
+| **buf** | The protobuf tool the repository's hooks use to format and lint `sbt2-protocol/`'s `.proto` files and reject breaking changes against `main`. The backend doesn't use it. See [[Quality]]. |
 | **Breaking change** | A change to the `.proto` files that breaks the wire format, JSON or the generated code of a client built on the previous version; it needs a new package, `sbt2.protocol.v2`. |
 | **Generated code** | `sbt2-server`'s `sbt2.protocol.v1`, written by `scripts/generate-protocol.sh` with the locked `protoc` and mypy-protobuf, and committed; never edited by hand. |

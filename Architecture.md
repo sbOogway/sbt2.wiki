@@ -107,10 +107,10 @@ sbt2-core ships no defaults: no venue profile lives in the package. The defaults
 
 ## Protocol
 
-The GUI talks to sbt2 only through the server (`sbt2-server`, see [[Library]]), in **protobuf** messages over a WebSocket. The protocol is the GUI's contract, and its single source of truth is the `.proto` files of its own repo, [sbt2-protocol](https://github.com/sbOogway/sbt2-protocol), in package `sbt2.protocol.v1`. sbt2 pins that repo as the `sbt2-protocol/` submodule.
+The GUI talks to sbt2 only through the server (`sbt2-server`, see [[Library]]), in **protobuf** messages over a WebSocket. The protocol is the GUI's contract, and its single source of truth is the `.proto` files of `sbt2-protocol/` in this repository, in package `sbt2.protocol.v1`.
 
 ```
-sbt2-protocol (the sbt2-protocol/ submodule here)
+sbt2-protocol/
 ├── buf.yaml            buf's lint and breaking rules
 ├── COPYING, COPYING.LESSER
 └── sbt2/protocol/v1/
@@ -119,13 +119,13 @@ sbt2-protocol (the sbt2-protocol/ submodule here)
     └── <area>.proto    one file per area: runs, studies, config, strategies, results
 ```
 
-- **Its own repo:** the protocol is public and LGPL-3.0-or-later. It formats, lints and checks itself for breaking changes against its own `main`, with prek and its own Woodpecker pipeline. A message for a new area lands there first; sbt2 then moves the submodule to that commit and regenerates.
+- **Its own folder:** the protocol is public and LGPL-3.0-or-later. The repository's prek hooks format and lint it and check it for breaking changes against `sbt2-protocol/` on `main`, and its pipeline runs its Python and Rust tests. A message for a new area and the server code that uses it land in one pull request of this repository, in one component or in both.
 - **Envelope:** each binary WebSocket frame is one message: a `ClientMessage` from the GUI, a `ServerMessage` from the server, each with a `request_id` and a `oneof body`. The client picks a non-zero `request_id` per request, and every answer carries it back. A server push has `request_id = 0` and the `subscription_id` it belongs to.
 - **Errors:** `Error { code, message, details }` is a `ServerMessage` body answering the failed request. It lives in `types.proto`, not `envelope.proto`: the envelope imports every area, so an area that embeds an `Error` (say, per failed item) would otherwise import the file that imports it.
 - **Handshake:** a connection starts with the client's `Hello` (its version), answered with `Welcome` (the server's version and its `Capability` list).
 - **Field rules:** prices, quantities and money are decimal strings, never `double`; timestamps are `google.protobuf.Timestamp`; a field whose unset value means something other than zero or empty is proto3 `optional`; a removed field's number and name are `reserved` and never reused.
 - **Versions:** the package is the protocol's major version. A change that `buf breaking` rejects needs a new package, `sbt2.protocol.v2`, next to `sbt2.protocol.v1`.
-- **Code generation, offline with locked tools:** `scripts/generate-protocol.sh` runs `protoc` from `grpcio-tools` with mypy-protobuf's plugin, both pinned in `uv.lock`, and writes the Python modules and their stubs to `packages/sbt2-server/src/sbt2/protocol/v1/`, which is committed and never edited by hand. The GUI pins sbt2-protocol itself and generates its Rust types in its `build.rs`, with `protox` (a pure-Rust `.proto` compiler) and `prost-build`, both pinned in `Cargo.lock`; nothing in sbt2 serves it. Neither side uses Buf's registry or any other online service to generate code.
+- **Code generation, offline with locked tools:** `scripts/generate-protocol.sh` runs `protoc` from `grpcio-tools` with mypy-protobuf's plugin, both pinned in `uv.lock`, and writes the Python modules and their stubs to `sbt2-backend/packages/sbt2-server/src/sbt2/protocol/v1/`, which is committed and never edited by hand. The GUI reads `sbt2-protocol/` from a tag of this repository and generates its Rust types in its `build.rs`, with `protox` (a pure-Rust `.proto` compiler) and `prost-build`, both pinned in `Cargo.lock`; nothing in sbt2 serves it. Neither side uses Buf's registry or any other online service to generate code.
 - **sbt2-core knows nothing of the protocol:** the server translates between the messages and sbt2-core's types.
 
 ## Server

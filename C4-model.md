@@ -342,7 +342,7 @@ C4Deployment
   }
 
   Deployment_Node(github, "GitHub", "github.com") {
-    Container(repo, "sbOogway/sbt2", "git", "The sbt2 package, the pinned protocol submodule and this wiki")
+    Container(repo, "sbOogway/sbt2", "git", "The backend, the protocol, the reserved GUI and this wiki")
   }
 
   Deployment_Node(pypi, "PyPI", "pypi.org") {

@@ -113,7 +113,7 @@ Sources are discovered through the **entry point** `sbt2.sources`. Bybit is regi
 
 ## Distributions
 
-The repository is a **uv workspace**. Each member is its own distribution and adds its subpackages to `sbt2`, a namespace package with no code of its own:
+The backend component, `sbt2-backend/`, is a **uv workspace**. Its members are each their own distribution and add their subpackages to `sbt2`, a namespace package with no code of its own; the protocol (`sbt2-protocol/`) and the reserved GUI (`sbt2-gui/`) are the other components of the repository (see [[Architecture]]):
 
 | Distribution | Import | Holds |
 |---|---|---|
@@ -127,7 +127,7 @@ The repository is a **uv workspace**. Each member is its own distribution and ad
 
 ## Publishing
 
-sbt2 is published on **PyPI** and depends on a **stable** `nautilus-trader` release from PyPI. A published package can't carry the Nautech index pin: `[tool.uv.sources]` doesn't reach the projects that depend on sbt2. Releases are cut from tags by a Woodpecker pipeline (see [[Quality]]).
+sbt2 is published on **PyPI** and depends on a **stable** `nautilus-trader` release from PyPI. A published package can't carry the Nautech index pin: `[tool.uv.sources]` doesn't reach the projects that depend on sbt2. Releases are cut from tags by a Woodpecker pipeline (see [[Quality]]). An install from source names the backend's folder, so the build needs neither buf nor protoc: `pip install "sbt2[server] @ git+https://github.com/sbOogway/sbt2.git#subdirectory=sbt2-backend"`.
 
 ## Milestones
 
