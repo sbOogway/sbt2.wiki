@@ -24,7 +24,7 @@ C4Context
 
   System_Ext(source, "Data source", "e.g. Bybit public dumps and REST API: trades, L2, instrument specs, funding, mark price")
   System_Ext(bench, "External benchmark", "Optional series supplied as a file")
-  System_Ext(gui, "sbt2 GUI", "Native app in its own repo, on the protocol's generated Rust types")
+  System_Ext(gui, "sbt2 GUI", "Future native app in sbt2-gui/, built from the protocol without Python or Nautilus")
 
   Rel(researcher, sbt2, "Calls sbt2.backtest, runs CLI commands and notebook loaders")
   Rel(researcher, gui, "Uses")
@@ -304,7 +304,7 @@ C4Dynamic
 
 ## 5. Deployment
 
-Everything runs on one local machine; the server runs in a container from the repo's `Containerfile`, started by `compose.yaml` (see *Deployment* on [[Architecture]]). See [[Quality]] for CI.
+Everything runs on one local machine; the server runs in a container built from `sbt2-backend/Containerfile`, started by `sbt2-backend/compose.yaml` (see *Deployment* on [[Architecture]]). See [[Quality]] for CI.
 
 ```mermaid
 C4Deployment
@@ -326,7 +326,7 @@ C4Deployment
     Deployment_Node(configdisk, "Local disk", "config folder: $SBT2_CONFIG or --config") {
       ContainerDb(venues, "Venue profiles", "venues.toml")
     }
-    Deployment_Node(serverctr, "Server container", "compose.yaml; image from the Containerfile, user sbt2, memory limited by the engine") {
+    Deployment_Node(serverctr, "Server container", "sbt2-backend/compose.yaml; image from sbt2-backend/Containerfile, user sbt2, memory limited by the engine") {
       Container(server, "sbt2-server", "Python 3.14", "Plain ws:// and GET /health on port 8765; runs its runs inside the container")
       ContainerDb(datavol, "Data volume", "/data = $SBT2_DATA")
       ContainerDb(configvol, "Config volume", "/config = $SBT2_CONFIG")

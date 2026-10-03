@@ -125,7 +125,7 @@ sbt2-protocol/
 - **Handshake:** a connection starts with the client's `Hello` (its version), answered with `Welcome` (the server's version and its `Capability` list).
 - **Field rules:** prices, quantities and money are decimal strings, never `double`; timestamps are `google.protobuf.Timestamp`; a field whose unset value means something other than zero or empty is proto3 `optional`; a removed field's number and name are `reserved` and never reused.
 - **Versions:** the package is the protocol's major version. A change that `buf breaking` rejects needs a new package, `sbt2.protocol.v2`, next to `sbt2.protocol.v1`.
-- **Code generation, offline with locked tools:** `scripts/generate-protocol.sh` runs `protoc` from `grpcio-tools` with mypy-protobuf's plugin, both pinned in `uv.lock`, and writes the Python modules and their stubs to `sbt2-backend/packages/sbt2-server/src/sbt2/protocol/v1/`, which is committed and never edited by hand. The GUI reads `sbt2-protocol/` from a tag of this repository and generates its Rust types in its `build.rs`, with `protox` (a pure-Rust `.proto` compiler) and `prost-build`, both pinned in `Cargo.lock`; nothing in sbt2 serves it. Neither side uses Buf's registry or any other online service to generate code.
+- **Code generation, offline with locked tools:** `scripts/generate-protocol.sh` runs `protoc` from `grpcio-tools` with mypy-protobuf's plugin, both pinned in `sbt2-backend/uv.lock`, and writes the Python modules and their stubs to `sbt2-backend/packages/sbt2-server/src/sbt2/protocol/v1/`, which is committed and never edited by hand. The GUI reads `sbt2-protocol/` from a tag of this repository and generates its Rust types in its `build.rs`, with `protox` (a pure-Rust `.proto` compiler) and `prost-build`, both pinned in `Cargo.lock`; nothing in sbt2 serves it. Neither side uses Buf's registry or any other online service to generate code.
 - **sbt2-core knows nothing of the protocol:** the server translates between the messages and sbt2-core's types.
 
 ## Server
@@ -171,21 +171,21 @@ sbt2/server/
 
 ### Deployment
 
-The server ships as a container image, built from the repo's `Containerfile`, and a `compose.yaml` that runs it.
+The server image is built from `sbt2-backend/Containerfile`, with `sbt2-backend/` as its build context. `sbt2-backend/compose.yaml` runs it.
 
-- **The image:** a multi-stage build. The first stage installs `sbt2[server]` from `uv.lock` (`uv sync --locked --no-dev --extra server --no-editable`) into a virtual environment, with uv copied in from its pinned image; the second copies that environment onto the same slim Python 3.14 image, without uv or build tools. It is built for linux/amd64 only, the one platform of the lock and of Nautech's nautilus wheels. The build context has no git history, so the version every member reports (and `Welcome.server_version` with it) comes from the build argument `SBT2_VERSION`, `0.0.0+local` when it isn't given.
+- **The image:** a multi-stage build. The first stage installs `sbt2[server]` from `sbt2-backend/uv.lock` (`uv sync --locked --no-dev --extra server --no-editable`) into a virtual environment, with uv copied in from its pinned image; the second copies that environment onto the same slim Python 3.14 image, without uv or build tools. It is built for linux/amd64 only, the one platform of the lock and of Nautech's nautilus wheels. The build context has no git history, so the version every member reports (and `Welcome.server_version` with it) comes from the build argument `SBT2_VERSION`, `0.0.0+local` when it isn't given.
 - **At run time:** the server runs as the non-root user `sbt2` (uid 10001), bound to `0.0.0.0:8765` (`SBT2_SERVER_HOST`, `SBT2_SERVER_PORT`), with `SBT2_DATA=/data` and `SBT2_CONFIG=/config`, two folders the image creates and gives to `sbt2`, so an empty named volume mounted there is writable. `SBT2_SERVER_TOKEN` is never baked in: a container started without it exits with status 2, naming it.
 - **Health:** the image's `HEALTHCHECK` calls `GET /health` with the image's Python, since a slim image has no curl: every 10 s, after a 30 s start period. `HEALTHCHECK` is part of the Docker image format only, and podman builds OCI images by default, so a podman build that should keep it passes `--format docker`; `compose.yaml` declares the same check itself.
 - **`compose.yaml`:** one service, `server`, built from the `Containerfile`, with the named volumes `data` on `/data` and `config` on `/config`, the token from the deploying shell's `SBT2_SERVER_TOKEN` (compose refuses to start without it), port 8765 published, and `restart: unless-stopped`. No reverse proxy and no TLS: the server speaks plain `ws://` and `GET /health` on the published port, so the token crosses the network in clear text unless the operator puts TLS in front of it.
 - **Runs** execute inside the container, which bounds what an uploaded strategy can reach. A container has no systemd user session, so they use the default `uncapped` launcher, and the container engine limits memory: the operator sets the container's memory limit (`mem_limit` in compose, `--memory` on `podman run`).
 
-Deploying from a clone of the repo:
+Deploy from the repository root:
 
-```
-SBT2_SERVER_TOKEN=<token> SBT2_VERSION=<version> podman compose up -d --build
+```sh
+SBT2_SERVER_TOKEN=<token> SBT2_VERSION=<version> podman compose -f sbt2-backend/compose.yaml up -d --build
 ```
 
-`docker compose` works the same. The data and config live in the compose project's volumes and survive `down`; `down -v` deletes them.
+From `sbt2-backend/`, use `podman compose up -d --build`. Docker Compose accepts the same file and options. The data and config live in the compose project's volumes and survive `down`; `down -v` deletes them.
 
 ## Key concepts
 

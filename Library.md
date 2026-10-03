@@ -127,7 +127,9 @@ The backend component, `sbt2-backend/`, is a **uv workspace**. Its members are e
 
 ## Publishing
 
-sbt2 is published on **PyPI** and depends on a **stable** `nautilus-trader` release from PyPI. A published package can't carry the Nautech index pin: `[tool.uv.sources]` doesn't reach the projects that depend on sbt2. Releases are cut from tags by a Woodpecker pipeline (see [[Quality]]). An install from source names the backend's folder, so the build needs neither buf nor protoc: `pip install "sbt2[server] @ git+https://github.com/sbOogway/sbt2.git#subdirectory=sbt2-backend"`.
+sbt2 is published on **PyPI** and depends on a **stable** `nautilus-trader` release from PyPI. A published package can't carry the Nautech index pin: `[tool.uv.sources]` doesn't reach the projects that depend on sbt2. Releases are cut from tags by a Woodpecker pipeline (see [[Quality]]). For a Git install, create a Python 3.14 environment with `uv venv --python 3.14`, then run `uv pip install "sbt2[server] @ git+https://github.com/sbOogway/sbt2.git#subdirectory=sbt2-backend"`. Run these commands in an empty directory. Use uv so it gets the workspace members from the same commit; pip alone needs their exact versions in a package registry. The build needs neither buf nor protoc.
+
+For an editable source checkout, clone sbt2 and run `make sync` at the repository root. It installs members from `sbt2-backend/packages/` into `sbt2-backend/.venv`. The direct backend command is `uv --directory sbt2-backend sync --locked`.
 
 ## Milestones
 
