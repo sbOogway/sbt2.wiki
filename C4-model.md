@@ -234,7 +234,7 @@ C4Component
 
 ## 3d. Components: server
 
-The server's connections and its areas. Each area plugs in as routes; results is the first. See *Server* on [[Architecture]].
+The server's connections and its areas. Each area plugs in as routes: results and config. See *Server* on [[Architecture]].
 
 ```mermaid
 C4Component
@@ -243,7 +243,7 @@ C4Component
   System_Ext(gui, "sbt2 GUI", "Native app")
 
   Container_Boundary(server, "sbt2-server") {
-    Component(cli, "cli", "typer", "sbt2-server: data root, host, port, the token from SBT2_SERVER_TOKEN; puts the areas together")
+    Component(cli, "cli", "typer", "sbt2-server: data root, config folder, host, port, the token from SBT2_SERVER_TOKEN; puts the areas together")
     Component(transport, "transport", "Transport, Channel, Endpoint; websockets", "Binary frames on ws://, the sbt2.v1 subprotocol")
     Component(endpoint, "server", "Server, Settings", "GET /health, the bearer token before the upgrade; one connection per channel")
     Component(auth, "auth", "BearerToken", "Constant-time token check")
@@ -251,6 +251,7 @@ C4Component
     Component(router, "routing", "Router", "Body name to handler; request_id, Error codes")
     Component(handlers, "handlers", "async functions", "Hello to Welcome; each area's routes; blocking work through offloaded")
     Component(results, "results", "routes(root)", "Run lists, summaries, metrics, Arrow series and cached tearsheets, in chunks of at most 1 MiB")
+    Component(config, "config", "routes(config, root)", "Venue profiles, known gaps and venue model kinds; writes validated by sbt2-core, atomic, one at a time per file")
   }
 
   Rel(gui, transport, "ws://; TLS, if any, is the operator's")
@@ -264,6 +265,8 @@ C4Component
   Rel(cli, results, "Data root")
   Rel(router, results, "Results requests")
   Rel(results, connection, "Sends chunks through the outbox")
+  Rel(cli, config, "Config folder, data root")
+  Rel(router, config, "Config requests")
 
   UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
 ```
@@ -354,8 +357,8 @@ C4Deployment
   Rel(parent, raw, "Writes")
   Rel(child, catalog, "Streams")
   Rel(child, results, "Run folder")
-  Rel(server, datavol, "Reads results")
-  Rel(server, configvol, "Reads config")
+  Rel(server, datavol, "Reads results, edits known gaps")
+  Rel(server, configvol, "Reads and writes config")
   Rel(repo, wpserver, "Webhooks")
   Rel(wpserver, wpagent, "Pipelines")
   Rel(wpagent, repo, "Clones, reports status")

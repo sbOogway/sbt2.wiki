@@ -139,19 +139,39 @@ sbt2/server/
 ├── connection.py  one client's session: the Hello gate, a task per request, the outgoing queue
 ├── server.py      Server and Settings: the Hello route, health and auth before the upgrade
 ├── results/       the results area: routes(root) and its private encoding, chunking and tearsheet cache
+├── config/        the config area: routes(config, root) and its private encoding
 ├── transport/     the Transport, Channel and Endpoint interfaces, and WebsocketsTransport
 └── cli.py         the sbt2-server command (see [[CLI]])
 ```
 
 - **Transport:** binary WebSocket frames, one envelope per frame, in plain `ws://`. sbt2 ships no reverse proxy: TLS, and with it `wss://`, is the operator's to add in front of the server (see *Deployment* below). The `websockets` library (asyncio) serves them behind abstract base classes of the server's own: a `Transport` serves an `Endpoint` on an address, and hands it each upgraded connection as a `Channel` (its frames, `send`, `close`). A faster library, such as `picows`, would replace `WebsocketsTransport` by implementing them, if profiling ever shows the socket layer matters. Only `sbt2.server.transport` imports its internals.
 - **Before the upgrade:** `GET /health` is answered `200 OK` on the same port, with no token. Any other request must carry `Authorization: Bearer <token>` with the server's one API token, `SBT2_SERVER_TOKEN`, or gets HTTP 401; the token is meant for one user or a trusted team. A handshake that doesn't ask for the subprotocol `sbt2.v1` gets HTTP 400.
-- **Hello first:** until a connection's first `Hello`, any other request gets `Error INVALID_MESSAGE` with its `request_id`; the connection stays open, and is usable once `Hello` arrives. `Hello` is answered with `Welcome`: `server_version` is the `sbt2-server` package version, `capabilities` the areas the server was built with; `sbt2-server` serves `CAPABILITY_RESULTS`. A repeated `Hello` gets `Welcome` again.
+- **Hello first:** until a connection's first `Hello`, any other request gets `Error INVALID_MESSAGE` with its `request_id`; the connection stays open, and is usable once `Hello` arrives. `Hello` is answered with `Welcome`: `server_version` is the `sbt2-server` package version, `capabilities` the areas the server was built with; `sbt2-server` serves `CAPABILITY_RESULTS` and `CAPABILITY_CONFIG`. A repeated `Hello` gets `Welcome` again.
 - **Routing:** the router is an explicit registry from a body's field name in `ClientMessage` to its handler, `async def handler(request: ClientMessage, outbox: Outbox) -> ServerMessage`; the router sets the reply's `request_id` to the request's. The server registers `hello` itself; each area adds its handlers and capability with `Server(settings, routes, capabilities)`, so the server knows no area; the `sbt2-server` command is where the areas are put together. A route for a name that isn't a body of `ClientMessage` fails when the router is built (`UnknownBodyError`).
 - **Errors, never a dropped connection:** a frame that isn't a `ClientMessage`, or a text frame, gets `INVALID_MESSAGE` with `request_id = 0`; a request without a body `INVALID_MESSAGE`; `request_id = 0` `INVALID_ARGUMENT`; a body without a handler `UNIMPLEMENTED`; a handler that raises `INTERNAL`, with a generic message: the traceback goes to the server's log only. The connection stays open in every case.
 - **The event loop never blocks:** each request runs in a task of its own, so a slow one holds up neither the next request nor other connections. A handler runs file, store or CPU-heavy work off the loop: `offloaded(fn)` is `fn` run through `asyncio.to_thread`; backtests run in their own processes (see [[Run]]).
 - **Bounded outgoing queue:** replies and pushes go through one queue per connection, of `Settings.queue_size` messages (256 by default). A push (`Outbox.push`) never waits: a client that falls that far behind is closed with WebSocket code 1013 (try again later), so a slow client can't grow the server's memory. A reply and the chunks before it (`Outbox.send`) wait for room in the queue instead, so a long answer slows to the client's pace; a disconnect cancels the waiting request and releases what it holds.
 - **Chunked replies:** an answer too large for one envelope comes as numbered chunks sharing the request's `request_id`: each body has an `index` from 0 and a `last` flag set on the final one only, and every whole `ServerMessage` serializes to at most 1 MiB. An empty answer is still one chunk with `last` set. A failure after some chunks ends the answer with an `Error` for the same `request_id`, and the chunks before it are void.
 - **One replica, one worker:** one process serves every connection on one event loop.
+
+### Config area
+
+`sbt2.server.config.routes(config, root)` answers the requests of `config.proto`: the venue profiles in the config folder's `venues.toml`, the known gaps in the data root's `known_gaps.toml`, and the venue model kinds. It uses sbt2-core's public API only: `spec.venue_profiles`, `put_venue_profile`, `delete_venue_profile`, `model_kinds`, and `data.listed_gaps`, `add_known_gaps`, `remove_known_gaps`. Each answer is one message.
+
+| Request | Answer |
+|---|---|
+| `ListVenueProfiles` | `VenueProfiles`: every profile as stored, without the asset class's venue defaults |
+| `PutVenueProfile` | `ConfigWritten`; creates the profile, or replaces the one of the same name |
+| `DeleteVenueProfile` | `ConfigWritten` |
+| `ListKnownGaps` | `KnownGaps`: every gap, with its source, symbol, data type and day |
+| `AddKnownGaps`, `RemoveKnownGaps` | `ConfigWritten`; a batch, all or nothing; a gap listed twice is kept once, and removing a gap not listed is skipped |
+| `ListModelKinds` | `ModelKinds`: each model argument's kinds, and each kind's parameters with type, whether required, and default |
+
+- **Profiles:** a `VenueProfile` has typed fields for its name, the nautilus venue name, source, asset class and instrument class, each model argument as `{kind, config}` (`modules` as a list), and the other `BacktestVenueConfig` arguments in a `google.protobuf.Struct`. A `Struct` holds numbers as doubles, so the server stores an integral number as an integer.
+- **No defaults:** the server holds none. An empty config folder answers empty lists; the GUI installs its defaults.
+- **Validated by core, atomic:** sbt2-core checks a write as a run reads it before the file changes, and writes the file to a temp file in the same folder, then replaces it. Writes to one file run one at a time, under a lock per file, and off the event loop; reads go to the files every time, so the next run sees each write. Rewriting a file drops its comments and may reorder its keys.
+- **Model parameters:** their types come from the model builders' signatures; a parameter whose type can't be told is a string.
+- **Errors:** an invalid profile or gap (an unknown model kind or source, a bad model config, a missing field, a bad day) is `INVALID_ARGUMENT`, deleting an unknown profile `NOT_FOUND`, each with sbt2-core's message.
 
 ### Results area
 
