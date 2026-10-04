@@ -336,8 +336,12 @@ C4Deployment
     }
     Deployment_Node(podman, "Rootless podman compose", "/opt/woodpecker") {
       Container(wpserver, "Woodpecker server", "v3")
-      Container(wpagent, "Woodpecker agent", "user podman socket, label=disable")
     }
+  }
+
+  Deployment_Node(cihost, "CI host", "LAN machine, Docker compose") {
+    Container(wpagent, "Woodpecker agent", "v3, one workflow at a time")
+    Container(dind, "Docker-in-Docker", "Runs the pipeline steps; 4 GB memory cap, no swap")
   }
 
   Deployment_Node(bybit, "Bybit", "first data source") {
@@ -360,7 +364,8 @@ C4Deployment
   Rel(server, datavol, "Reads results, edits known gaps")
   Rel(server, configvol, "Reads and writes config")
   Rel(repo, wpserver, "Webhooks")
-  Rel(wpserver, wpagent, "Pipelines")
+  Rel(wpagent, wpserver, "Takes pipelines", "gRPC")
+  Rel(wpagent, dind, "Starts steps")
   Rel(wpagent, repo, "Clones, reports status")
   Rel(wpagent, dist, "Publishes releases")
 
